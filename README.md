@@ -10,30 +10,43 @@ programa nativo, junto con un *runtime* que sustituye al hardware de la DS.
 
 Proyecto de aficionados, no oficial: no está afiliado a Nintendo ni cuenta con su apoyo.
 
-## Cómo jugar (Windows)
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-1. Descarga `Spirit-Tracks-Recomp-…-Windows-x64.zip` de
-   [Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) y descomprímelo.
-2. Abre `spirit-tracks.exe` y elige tu copia del juego: la ROM europea (ver *ROM
-   compatible*). La partida se guarda a su lado.
+## Cómo jugar
+
+1. Descarga de [Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases)
+   `Spirit-Tracks-Recomp-…-Windows-x64.zip` o, en Linux, `…-Linux-x64.tar.gz`, y
+   descomprímelo.
+2. Abre `spirit-tracks.exe` (en Linux, `spirit-tracks`) y elige tu copia del juego: la
+   ROM europea (ver *ROM compatible*). La partida se guarda a su lado.
 3. F1 abre el menú (gráficos, controles, red local...). El resto está en `LEEME.txt`.
 
-En Linux, por ahora, se compila desde el código (más abajo).
+La versión de Linux funciona en cualquier Linux de 64 bits con glibc 2.35 o más nueva
+(Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5...), con X11 o Wayland. Por ahora solo
+está probada en Ubuntu (WSL).
+
+**Con [RecompLauncher](https://recomplauncher.com)**: cada release lleva su
+`recomplauncher.json`, así que el launcher instala el juego desde este repositorio en
+Windows y en Linux, comprueba la ROM, abre el juego con ella y tiene en su página los
+ajustes principales (pantalla, gráficos, controles, velocidad de Link, sonido). Todo lo
+que el juego escribe va a la carpeta `recompdata` (ver *Opciones del programa*).
 
 **English.** A native PC port of *The Legend of Zelda: Spirit Tracks* (Nintendo DS,
 European release) made by static recompilation: the game's ARM code is translated to C
 and built together with a runtime on top of melonDS. No game data is included: you need
 your own dump of the ROM, and the build extracts and generates everything from it into
-folders git ignores. Windows builds are on the
+folders git ignores. Windows and Linux builds are on the
 [Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) page; they need the
-European ROM (BKIP). The documentation is in Spanish; the build steps are under
-*Compilar y jugar en Ubuntu / WSL* and *Versión para Windows*. Licence: GPL-3.0.
+European ROM (BKIP), and each one carries a `recomplauncher.json`, so it can also be
+installed with [RecompLauncher](https://recomplauncher.com). The documentation is in
+Spanish; the build steps are under *Compilar y jugar en Ubuntu / WSL*, *Versión para
+Windows* and *Versión para Linux*. Licence: GPL-3.0.
 
 ## ROM compatible
 
-| Versión     | Código | SHA-1                                      |
-|-------------|--------|--------------------------------------------|
-| Europa rev 0 | BKIP  | `9e99cc803a14ce038eb908db585431f8254f09ee` |
+| Versión      | Código | Tamaño                     | CRC32      | SHA-1                                      |
+|--------------|--------|----------------------------|------------|--------------------------------------------|
+| Europa rev 0 | BKIP   | 134.217.728 bytes (128 MB) | `84aa2400` | `9e99cc803a14ce038eb908db585431f8254f09ee` |
 
 ## Estado
 
@@ -64,6 +77,8 @@ European ROM (BKIP). The documentation is in Spanish; the build steps are under
 - [x] Cooperativo: cada uno ve al Link del otro en su mundo cuando estáis en la misma sala
 - [x] De 30 a 1000 FPS (o los de la pantalla con VSync), con el 3D interpolado entre las escenas del juego
 - [x] Un `.zip` con el `.exe` y el LEEME para llevar el juego a otro PC (`dist/spirit-tracks-windows.zip`)
+- [x] Versión para Linux (`tools/build_linux.sh`): un solo programa para glibc 2.35 o más nueva
+- [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
 - [ ] Sonido y micrófono: implementados, falta comprobarlos jugando
 - [ ] Partida completa de principio a fin
 
@@ -209,11 +224,65 @@ copia la ROM a ningún sitio. Las instrucciones para jugar están en
 [docs/LEEME-windows.txt](docs/LEEME-windows.txt), que se copia como `LEEME.txt`.
 
 Para otro PC basta con `dist/spirit-tracks-windows.zip` (lo crea el mismo script): el
-`.exe`, `LEEME.txt` y `LICENCIA.txt` en una carpeta. Para publicar una versión,
-`tools/package_release.sh v0.1.0` (con esa etiqueta de git en el commit actual) hace el
-zip de la release, sin las DLL de NVIDIA, que no se pueden redistribuir junto al programa. El `.exe` está enlazado de forma estática (solo usa
-DLL del propio Windows) y compilado para cualquier procesador x86-64, sin instrucciones
-del de este PC. El otro PC necesita, además, la ROM.
+`.exe`, `LEEME.txt` y `LICENCIA.txt` en una carpeta. El `.exe` está enlazado de forma
+estática (solo usa DLL del propio Windows) y compilado para cualquier procesador x86-64,
+sin instrucciones del de este PC. El otro PC necesita, además, la ROM.
+
+## Versión para Linux
+
+`tools/build_linux.sh` hace un solo programa, `dist/linux/spirit-tracks`, que funciona en
+cualquier Linux de 64 bits con glibc 2.35 o más nueva, no solo en el que lo compila (la
+compilación normal de arriba usa la glibc y la SDL del sistema, y con una glibc reciente
+no arranca en distribuciones más antiguas):
+
+```bash
+sudo apt install clang cmake ninja-build libwayland-bin binutils curl xz-utils lld   # lld es opcional
+tools/build_linux.sh                  # -> dist/linux/ (spirit-tracks, LEEME.txt, LICENCIA.txt)
+```
+
+- Se compila contra las bibliotecas de Ubuntu 22.04 (glibc 2.35), no las de este sistema:
+  `tools/fetch_linux_sysroot.sh` descarga sus paquetes oficiales a `build/sysroot-jammy`
+  y comprueba cada uno con el SHA-256 de la lista de paquetes de Ubuntu, que a su vez
+  se comprueba con el SHA-256 fijado en el script (de la lista firmada de esa versión).
+  Solo se extraen; no se ejecuta nada de ellos.
+- SDL3 va dentro del programa, compilado desde su código, y abre en tiempo de ejecución
+  lo que haya en el sistema: X11 o Wayland (con libdecor), PipeWire, PulseAudio o ALSA,
+  udev para los mandos. La biblioteca de C++ también va dentro (`-static-libstdc++`).
+- El script comprueba al final que el programa no pide nada más nuevo que glibc 2.35 y
+  que solo enlaza con `libc`, `libm` y el cargador del sistema.
+
+## Publicar una versión
+
+`tools/package_release.sh v0.2.0`, con esa etiqueta de git en el commit actual y sin
+cambios pendientes, compila las dos versiones y deja en `dist/release/`
+`Spirit-Tracks-Recomp-v0.2.0-Windows-x64.zip` y `…-Linux-x64.tar.gz`, cada uno con el
+programa, `LEEME.txt`, `LICENCIA.txt` y `recomplauncher.json` en una carpeta, y su
+SHA-256. La versión tiene que coincidir con la de `runtime/version.h` y
+`runtime/win/spirit-tracks.rc`. No lleva las DLL de NVIDIA, que no se pueden
+redistribuir junto al programa.
+
+## Opciones del programa
+
+```text
+spirit-tracks [--game=ROM.nds] [--data=CARPETA]
+```
+
+- `--game` (o la ROM sin más, como primer argumento): el juego que abre. Si no vale (otra
+  ROM, otro juego), lo dice y termina. Sin él, el que se eligió la vez anterior o la
+  pantalla que pregunta.
+- `--data`: la carpeta donde va todo lo que el programa escribe: `spirit-tracks.ini`, el
+  registro (`spirit-tracks.log` y el de la vez anterior, `spirit-tracks.previous.log`),
+  `texturas/`, `capturas/` y la partida, en `saves/spirit-tracks.sav` (salvo que se elija
+  otro `.sav`). RecompLauncher la da en `RECOMPLAUNCHER_DATA` (su carpeta `recompdata`),
+  que se usa cuando no hay `--data`. Sin ninguna de las dos, todo va junto al programa y
+  la partida junto a la ROM.
+- Con `RECOMPLAUNCHER_MODE=bigpicture` (el modo de pantalla completa del launcher) se
+  abre a pantalla completa sin cambiar la preferencia guardada.
+- Termina con 0 si todo va bien, y si no: 20, la ROM no es la de este juego; 21, no se
+  pudo leer; 22, no hay OpenGL 3.3 o la ventana no se pudo abrir; 23, melonDS no pudo
+  cargar el cartucho. En Linux el registro solo se escribe en archivo con `--data` (o
+  `RECOMPLAUNCHER_DATA`) o en la versión de `tools/build_linux.sh`; si no, va a la
+  terminal.
 
 ## Controles por defecto
 
