@@ -1,0 +1,3 @@
+# Unix line endings everywhere, also in clones made on Windows: the scripts run in
+# bash and the melonDS patch is applied with git apply.
+* text=auto eol=lf

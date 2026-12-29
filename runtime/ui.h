@@ -1,0 +1,60 @@
+// The F1 menu and on-screen overlays (Dear ImGui), shared between frontend.cpp and menu.cpp.
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <string>
+
+namespace rt {
+
+class Machine;
+
+bool ui_init(SDL_Window *win, SDL_GLContext gl);
+void ui_process_event(const SDL_Event &e);
+void ui_begin_frame();
+void ui_end_frame();       // renders the ImGui draw data to the window
+
+// F1 menu
+bool menu_is_open();
+void menu_set_open(bool open);
+// Called while the menu is open; true when a key/button is being bound (the event
+// was used for that and must not reach the game or the menu).
+bool menu_capture_event(const SDL_Event &e);
+void menu_draw(Machine &m);
+bool menu_quit_requested();
+void menu_debug_select_tab(int tab);   // automated tests: show another page
+int menu_page_count();
+void menu_debug_scroll_to_end();       // ...or the end of this one (seen from the next frame)
+
+// overlays drawn on top of the game
+void osd_message(const char *fmt, ...);
+// frame_gen: frames shown per game frame with DLSS Frame Generation (0 = off)
+void ui_draw_overlays(float fps, bool show_fps, const float *cursor /* DS x, y or null */, float frame_gen = 0);
+bool ui_overlays_active();
+void ui_draw_progress(const char *title, int current, int count);
+
+// setup.cpp: the game's files. Nothing is searched for: the user picks the ROM.
+enum { kPickRom = 0, kPickSave = 1 };
+std::string rom_problem(const std::string &path);       // "" when it is the ROM this port runs
+std::string default_save_path(const std::string &rom);  // next to the ROM, with .sav
+// The first-start screen: asks where the ROM is (and shows where the save goes).
+// rom / save hold the current choice (save "" = next to the ROM); false = quit.
+bool setup_choose_game(std::string &rom, std::string &save, const std::string &notice);
+void pick_file(int kind, const std::string &start);     // the system's file dialog, asynchronous
+bool pick_take(int &kind, std::string &path);           // true once, when a file was picked
+bool pick_busy();
+
+// frontend.cpp services used by the menu
+SDL_Window *frontend_window();
+void frontend_restart();                 // start the program again (e.g. another ROM) and quit
+SDL_Gamepad *frontend_gamepad();
+float frontend_fps();
+bool frontend_gpu_ms(float &ms, int &scale);   // graphics card time per frame while playing, at that scale
+void frontend_set_fullscreen(bool on);
+void frontend_apply_audio();
+void frontend_reset_auto_limit();        // forget the automatic resolution's speed limit
+double frontend_display_hz();            // refresh rate of the window's display
+// DLSS Frame Generation: why it is not running now, "" when it can ("60 Hz screen"...)
+std::string frontend_frame_gen_blocker();
+
+}  // namespace rt

@@ -1,0 +1,138 @@
+// User settings (graphics, screens, controls, sound), kept in spirit-tracks.ini next
+// to the executable and edited from the F1 menu.
+#pragma once
+
+#include <string>
+
+namespace rt {
+
+enum RendererKind : int { kRendererSoftware = 0, kRendererOpenGL = 1, kRendererCompute = 2 };
+enum LayoutKind : int { kLayoutVertical = 0, kLayoutHorizontal = 1, kLayoutHybrid = 2, kLayoutSingle = 3 };
+enum FilterKind : int { kFilterNearest = 0, kFilterSmooth = 1, kFilterSharp = 2 };
+
+// What a key or gamepad button can be bound to. The first twelve are the DS buttons,
+// in the bit order of the key mask.
+enum Action : int {
+    kActA, kActB, kActSelect, kActStart, kActRight, kActLeft, kActUp, kActDown,
+    kActR, kActL, kActX, kActY,
+    kActBlow,         // blow into the microphone (hold)
+    kActTouch,        // touch the screen at the gamepad cursor (hold)
+    kActFast,         // fast forward (hold)
+    kActSwap,         // swap screens / main screen
+    kActShot,         // screenshot
+    kActFullscreen,
+    // gamepad-style controls (control_style == kControlPad, padtouch.cpp): what the
+    // stylus does on foot, aimed from where Link stands, and on the train
+    kActTalk,         // talk / examine / pick up / throw: a tap in front of Link (the train: A)
+    kActSword,        // sword: a cut at the nearest enemy (or a side slash); held, then let
+                      // go: spin attack (held longer, with the Great Spin scroll: great spin);
+                      // the train: the cannon
+    kActRoll,         // roll: a quick double tap; the train: the whistle (held)
+    kActMoveUp, kActMoveDown, kActMoveLeft, kActMoveRight,   // move Link (keys / buttons);
+                                                             // the train: the gear and fork levers
+    kActWalk,         // hold: walk instead of run (keys)
+    kActCount
+};
+constexpr int kDsButtons = 12;
+
+// How the game is played: kControlPad turns buttons into stylus gestures on foot;
+// kControlTouch is the DS as it is (mouse or gamepad cursor as the stylus).
+enum ControlStyle : int { kControlTouch = 0, kControlPad = 1 };
+
+// Gamepad bindings: SDL_GamepadButton values, or these for the analog triggers.
+constexpr int kPadNone = -1;
+constexpr int kPadLeftTrigger = 100;
+constexpr int kPadRightTrigger = 101;
+
+// kStickMove: moves Link on foot (gamepad style) and is the +Control Pad elsewhere
+enum LeftStickKind : int { kStickMove = 0, kStickDpad = 1, kStickOff = 2 };
+
+constexpr int kConfigVersion = 2;   // 2: gamepad-style controls (bindings reset once)
+
+struct Config {
+    // graphics
+    int renderer = kRendererCompute;
+    int scale = 0;                 // internal resolution: 0 = automatic, 1-8 = x times 256x192
+    int auto_limit = 8;            // highest automatic resolution that kept full speed on...
+    std::string auto_limit_gpu;    // ...this graphics card (lowered at run time, see frontend.cpp)
+    bool hires_coords = true;      // compute renderer: sub-pixel precise vertices
+    bool better_polygons = true;   // classic OpenGL renderer
+    int tex_scale = 4;             // xBRZ texture upscaling: 1 = off, 2-6
+    bool tex_filter = true;        // bilinear filtering of textures
+    bool tex_packs = true;         // load replacement textures from texturas/
+    bool tex_dump = false;         // save every new texture to texturas/volcado/
+    bool smooth_2d = true;         // 2D layers (text, menus, HUD) drawn smooth: xBRZ's rules on the GPU
+    int filter = kFilterSmooth;    // how the image is scaled to the window
+    bool vsync = true;
+    bool show_fps = false;
+    // frames shown per second: 0 = as many as the screen shows with vsync (up to 1000
+    // without), 30, 60 (the DS), or more, with the frames in between drawn by interpolation
+    int fps_limit = 0;
+    bool smooth_3d = true;         // frame interpolation (interp.cpp): the game's 30 fps 3D at the frames shown
+    bool soft_threaded = true;     // software renderer on its own thread
+    // NVIDIA (Windows): presentation through Vulkan, which DLSS Frame Generation needs
+    bool present_vulkan = false;   // read at start: changing it takes a restart
+    bool dlss_fg = true;           // DLSS Frame Generation x2 (with present_vulkan, RTX 40/50, >= 100 Hz screen)
+    int reflex = 1;                // NVIDIA Reflex: 0 off, 1 on, 2 on + boost
+    // screens
+    int layout = kLayoutVertical;
+    int main_screen = 0;           // hybrid / single layouts: 0 = automatic (the 3D one), 1 = top, 2 = bottom
+    bool swap = false;             // vertical / horizontal layouts: bottom screen first
+    int gap = 0;                   // DS pixels between the screens
+    // hybrid layout: the small screen ("minimap") beside the main one, its width in percent
+    // of the main one's (33: both together fill a 16:9 screen), and the switch to the
+    // vertical layout while the game shows something on both screens (video.cpp)
+    int hybrid_small = 33;
+    bool hybrid_auto_vertical = true;
+    bool integer_scale = false;
+    bool fullscreen = false;
+    int win_w = 0, win_h = 0;      // last window size (0 = default)
+    bool pause_unfocused = true;   // pause while the window is in the background
+    // sound
+    int volume = 100;              // percent
+    int interpolation = 3;         // melonDS AudioInterpolation: 0 none .. 4 SNES gaussian
+    bool real_mic = false;         // use the PC's microphone for the DS microphone
+    // gameplay changes over the original game (runtime/gameplay.cpp); at these values it plays as on a DS
+    int link_speed = 100;          // Link's running speed, percent of the original (100-200)
+    bool cheat_health = false;     // cheats that stay on (F1 > Trucos, cheats.cpp): hearts kept full,
+    bool cheat_ammo = false;       // arrows and bombs kept full
+    // local network (netsync.cpp): copies of the game with the same group share their progress
+    bool lan_sync = false;
+    bool lan_story = true;         // the story's marks too, not only items and hearts
+    bool lan_world = true;         // and the world's: chests, doors, switches (cheats.cpp, CheatWorld)
+    std::string lan_group = "zelda";
+    std::string lan_name;          // shown to the others; empty = the computer's name
+    std::string lan_peer;          // the other computer's IPv4 address, for networks without broadcast
+    bool coop = true;              // with lan_sync: the other player's Link drawn in this world (coop.cpp)
+    int coop_look = 0;             // how he looks: 0 as himself, 1 darker, 2 half see-through
+    int lan_port = 47820;          // UDP
+    // controls
+    int control_style = kControlPad;
+    int key[kActCount];            // SDL_Scancode, 0 = none
+    int pad[kActCount];            // SDL_GamepadButton / kPadLeftTrigger / kPadRightTrigger / kPadNone
+    int left_stick = kStickMove;
+    bool right_stick_cursor = true;   // right stick moves a stylus cursor on the bottom screen
+    bool sword_target = true;      // gamepad style: the sword button cuts at the nearest enemy
+    // per stick, 0 = left, 1 = right: sensitivity (percent: how much a tilt counts; the
+    // left one runs sooner, the right one moves the cursor faster) and dead zone (percent of
+    // the stick's travel that does nothing)
+    int stick_sensitivity[2] = {100, 100};
+    int stick_deadzone[2] = {20, 20};
+    int version = kConfigVersion;     // of the ini file that was read
+    // files: chosen by the user (first-start screen or F1 > Sistema), never searched for
+    std::string rom;               // the game's ROM
+    std::string save;              // save file; empty = next to the ROM, same name, .sav
+
+    Config();
+};
+
+extern Config g_cfg;
+
+const std::string &base_dir();     // folder of the executable, ending in a separator
+std::string config_path();
+void config_load();
+void config_save();
+void config_default_controls(Config &c);   // for c.control_style
+const char *action_label(int action);   // Spanish name shown in the menu
+
+}  // namespace rt

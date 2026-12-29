@@ -1,0 +1,340 @@
+ZELDA: SPIRIT TRACKS PARA PC (port no oficial, hecho por aficionados)
+=====================================================================
+
+Esta carpeta contiene el juego recompilado para Windows. No incluye el juego en
+sí: hace falta tu propia copia de la ROM (versión europea, Zelda-Spirit-Tracks.nds).
+
+Requisitos: Windows 10 u 11 de 64 bits y una tarjeta gráfica con OpenGL 4.3 para
+la máxima calidad (cualquier NVIDIA, AMD o Intel de los últimos 10 años). Con
+OpenGL 3.3 también funciona, con menos opciones.
+
+
+EMPEZAR
+-------
+1. Copia esta carpeta donde quieras, por ejemplo C:\Juegos\SpiritTracks. Mejor en
+   un disco de Windows que dentro de WSL (\\wsl.localhost\...): allí cada archivo
+   que se lee o se escribe tarda mucho más.
+2. Abre spirit-tracks.exe. La primera vez te pregunta dónde tienes el juego: pulsa
+   "Buscar el archivo .nds..." o arrastra la ROM a la ventana. El programa no busca
+   nada por su cuenta y recuerda lo que elijas. Se cambia en F1 > Sistema.
+3. En esa misma pantalla se ve dónde irá la partida: junto a la ROM, con el mismo
+   nombre y extensión .sav. Si ya tienes una partida (de la consola o de otra copia
+   del port), elige su .sav con "Usar otro archivo de partida" o arrástralo.
+
+El juego guarda solo cuando guardas dentro del juego, como en la consola.
+
+
+CONTROLES (se cambian en F1 > Controles)
+----------------------------------------
+Hay dos formas de jugar; se elige arriba del todo en F1 > Controles.
+
+"Mando: sin pantalla táctil" (la de fábrica): Link se mueve con el stick y los
+botones hacen lo que en la DS se hace tocando la pantalla. "Hablar" toca a la
+persona más cercana hacia la que mira Link (y pasa los mensajes). "Espada" ataca
+al enemigo más cercano (Link salta hacia él, como al tocarlo en la DS) o, si no
+hay ninguno, da un tajo hacia donde mira; mantenlo y suéltalo para el ataque
+giratorio, y con el Esgrimidorium, mantenido casi un segundo, sale el gran ataque
+circular. "Voltereta" es el doble toque. En el tren los botones conducen (ver EL
+TREN). En los menús, diálogos y escenas, esos botones son A, B e Y de la DS y el
+stick hace de cruceta. Lo que no tiene botón (usar algunos objetos, elegir una
+respuesta, dibujar en el mapa, la flauta) se hace con el ratón o con el puntero
+del stick derecho.
+
+Los botones del mando van por posición, como en uno de Nintendo; entre paréntesis,
+su nombre en un mando de Xbox.
+
+                     Mando                          Teclado
+  Mover a Link       Stick izquierdo                Flechas (Mayús izq.: andar)
+  Hablar / A         Botón derecho (B)              X
+  Espada / Y         Botón izquierdo (X)            A
+  Voltereta / B      Botón inferior (A)             Z
+  Sacar el objeto    Botón superior (Y)             S
+  Barra de menús     LB                             Q
+  Mapa               RB                             W
+  Cruceta de la DS   Cruceta                        I J K L
+  Start / Select     Start / Back                   Intro / Retroceso
+  Tocar la pantalla  Stick derecho mueve un puntero, Ratón (clic izquierdo
+                     gatillo derecho toca           sobre la pantalla de abajo)
+  Soplar (flauta)    Gatillo izquierdo              M
+
+"Pantalla táctil (como en la DS)": los botones son los de la consola.
+
+                  Teclado          Mando
+  A               X                Botón derecho (B en un mando de Xbox)
+  B               Z                Botón inferior (A en Xbox)
+  X               S                Botón superior (Y en Xbox)
+  Y               A                Botón izquierdo (X en Xbox)
+  L / R           Q / W            LB / RB
+  Start / Select  Intro / Retroceso  Start / Back
+  Cruceta         Flechas          Cruceta o stick izquierdo
+  Soplar (flauta) M                Gatillo izquierdo
+  Tocar pantalla  Ratón (clic izquierdo sobre la pantalla de abajo)
+                                   Stick derecho mueve un puntero,
+                                   gatillo derecho toca
+
+En las dos:
+  Avance rápido   Tab (mantener)   Clic del stick derecho
+  Cambiar pantallas F3             Clic del stick izquierdo
+  Captura         F12 (se guarda en la carpeta "capturas")
+  Pantalla completa F11
+  Menú            F1 o Esc         Botón central (Guide / Home)
+
+Si vienes de una versión anterior del port, la primera vez se pasa a la forma
+"Mando: sin pantalla táctil" con sus controles de fábrica; para volver a la de
+antes, elige "Pantalla táctil" en F1 > Controles.
+
+Cada stick tiene su sensibilidad y su zona muerta (F1 > Controles, abajo). Con
+más sensibilidad, el izquierdo hace correr a Link inclinándolo menos y el derecho
+mueve el puntero más deprisa. Si Link o el puntero se mueven solos, sube la zona
+muerta de ese stick.
+
+
+EL TREN (forma "Mando: sin pantalla táctil")
+--------------------------------------------
+  Palanca de marchas  Stick izquierdo arriba / abajo: cada empujón cambia una
+                      marcha (mantenido, sigue cambiando). Arriba del todo, a
+                      toda máquina; abajo del todo, marcha atrás.
+  Desvíos             Stick izquierdo a la izquierda / derecha, cuando aparece
+                      la palanca del desvío.
+  Silbato             Voltereta (mantenido, sigue pitando).
+  Cañón               Espada: dispara al enemigo más cercano.
+  Mirar alrededor     Stick derecho. La vista se queda donde la dejas, como en
+                      la DS.
+  Mensajes            Hablar (A) los pasa. Para elegir una respuesta, el stick
+                      derecho vuelve a mover el puntero mientras hay un mensaje:
+                      apunta a la respuesta y toca con el gatillo derecho.
+  Menú / mapa         LB / RB, como a pie.
+Con el puntero o el ratón también se puede tocar todo, como en la DS. Si juegas
+como zurdo (el juego lo pregunta), los controles se dan la vuelta solos.
+
+
+LA FLAUTA
+---------
+La flauta se desliza arrastrando: con el ratón, o con el puntero del mando (mueve
+el stick derecho con el gatillo derecho pulsado) hasta que la nota que quieres
+quede en el centro. Para soplar, mantén "Soplar" (gatillo izquierdo o la tecla M)
+mientras quieras que suene, o marca F1 > Sonido > "Usar el micrófono del PC" y sopla
+de verdad. "Soplar" sirve para todo lo que en la DS se hace soplando al micrófono,
+como el Remolino. Para dejar de tocar, toca el botón de volver (abajo a la
+izquierda).
+
+
+MENÚ F1
+-------
+  Gráficos   renderizador, resolución interna, mejora de texturas, suavizado
+             de textos y menús, filtros, VSync, FPS (de 30 a ilimitados),
+             movimiento 3D fluido, NVIDIA (DLSS Frame Generation, Reflex)
+  Pantallas  vertical como la DS, lado a lado, híbrida (una grande y el mapa
+             pequeño al lado), una sola pantalla, separación, pantalla completa
+  Controles  teclado y mando: clic en un control y pulsa la tecla o el botón;
+             sensibilidad y zona muerta de cada stick
+  Juego      velocidad de Link (cambios sobre el juego original)
+  Trucos     corazones, rupias, objetos, munición, pociones...
+  Red local  jugar con otra partida de la red: progreso, mundo y ver al otro
+  Sonido     volumen, interpolación, micrófono del PC para soplar de verdad
+  Sistema    información, dónde está el juego y la partida, volver, salir
+
+La configuración se guarda en spirit-tracks.ini, en esta carpeta. Para volver a
+los valores de fábrica, borra ese archivo.
+
+Resolución automática: el 3D se dibuja a unas dos veces la resolución de la
+ventana (con supermuestreo). Si la tarjeta gráfica no llega a 60 FPS, la baja
+sola y lo recuerda para esa tarjeta; en F1 > Gráficos se puede quitar el límite.
+El programa mide cuánto tarda la tarjeta en cada imagen, así que en una más
+modesta (una RTX 2060, por ejemplo) baja directamente a la resolución que le da
+para 60 FPS, sin ir probando. Ese tiempo se ve en F1 > Sistema.
+
+
+FPS Y MOVIMIENTO 3D FLUIDO (F1 > GRÁFICOS)
+------------------------------------------
+"Límite de FPS" dice cuántas imágenes por segundo se ven: 30, 60, 120, 144, 165,
+240, otro valor o ilimitadas (lo que viene de fábrica). Con VSync (también de
+fábrica), nunca más que las que da la pantalla: en una de 72 Hz se ven 72, en una
+de 144 Hz, 144. Sin VSync, "ilimitado" llega a 1000 (con cortes en la imagen).
+
+El juego sigue funcionando a la velocidad de la DS (60 fotogramas por segundo) y
+dibuja el 3D 30 veces por segundo. "Movimiento 3D fluido" calcula dónde está cada
+polígono entre dos de esos dibujos, así que el 3D se mueve a 60 aunque el límite
+sea 60, y a más si la pantalla da más. Los textos, menús e iconos van como en la
+DS. Conviene saber:
+- Necesita el renderizador "Alta calidad (compute)".
+- El 3D se ve 1/60 de segundo más tarde, y por encima de 60 FPS toda la imagen
+  unos milisegundos más (lo justo para que cada paso sea igual).
+- En los cortes de cámara y los cambios de escena el 3D se ve tal cual.
+- Si algún objeto se viera raro, desmárcalo: el juego se ve como en la DS.
+- Si por encima de 60 FPS se estropea toda la imagen, prueba con el límite a 60 o
+  desmarcando "Movimiento 3D fluido", y guarda el archivo spirit-tracks.log de
+  esta carpeta (justo después de que pase): ahí queda lo que ha hecho el programa.
+- Con 30 se ve una imagen de cada dos (el juego no va más lento).
+- Con DLSS Frame Generation activo, las imágenes de más las genera DLSS.
+Con "Mostrar FPS" se ven las imágenes por segundo que llegan a la pantalla.
+
+
+PANTALLA HÍBRIDA (F1 > PANTALLAS)
+---------------------------------
+Para monitores panorámicos (16:9): la pantalla del juego en grande y la otra (el
+mapa) pequeña a su lado, como un minimapa. Con "Tamaño del minimapa" al 33 % las
+dos llenan una pantalla 16:9. Cuando el juego usa las dos pantallas a la vez
+(escenas con texto o imágenes en las dos, menús, la pantalla de título), se
+ponen una encima de otra, como en la DS, y vuelven al minimapa al terminar;
+se quita con "Vertical cuando el juego usa las dos pantallas".
+
+
+TRUCOS (F1 > TRUCOS)
+--------------------
+Cambian la partida en curso al momento: corazones, rupias, objetos, carcaj y
+bolsa de bombas, pociones, lágrimas de la luz, llaves pequeñas, y vida o munición
+infinitas. Se quedan para siempre cuando guardas dentro del juego; si no guardas,
+al cargar la partida todo sigue como estaba. Darte un objeto antes de tiempo no
+adelanta la historia: solo te deja usarlo.
+
+
+RED LOCAL: JUGAR JUNTOS (F1 > RED LOCAL)
+----------------------------------------
+Para jugar cada uno en su PC, cada uno con su partida, y avanzar juntos: lo que
+consigue uno le llega al otro al momento. Se comparten los objetos, el tamaño del
+carcaj y de la bolsa de bombas, los contenedores de corazón y, si se deja
+marcado, el avance de la historia (las marcas con las que el juego recuerda lo
+que ya ha pasado) y lo hecho en cada mazmorra, pueblo o zona: cofres abiertos,
+puertas abiertas con llave, interruptores, muros rotos...
+Y cuando estáis los dos en la misma sala, cada uno ve al Link del otro en su
+pantalla, moviéndose como se mueve él (cooperativo).
+  1. Los dos PC en la misma red (el mismo router o wifi).
+  2. En los dos: F1 > Red local > "Compartir el progreso..." y el mismo nombre de
+     grupo. La primera vez, Windows pregunta si el juego puede usar la red:
+     permítelo en redes privadas.
+  3. Cada uno carga su partida. En F1 > Red local se ve al otro y lo recibido;
+     al recibir algo sale un aviso en pantalla.
+Conviene saber:
+- Lo que tiene uno y el otro no, le llega al otro (y al revés). Nunca se quita
+  nada, salvo un objeto que el otro pierde mientras juega (al cambiarlo por uno
+  mejor, o con los trucos). Cargar una partida más antigua no le quita nada a
+  nadie.
+- Lo recibido se queda al guardar dentro del juego, como lo que consigues tú.
+- La historia: si vais por partes distintas, el que va por detrás se encontrará
+  cosas ya hechas y alguna escena puede saltarse. Antes de probarlo, haz una
+  copia de tu archivo de partida (.sav). Se puede desactivar en esa página.
+- Cooperativo: cada uno juega en su propio mundo. Ves al otro Link donde está,
+  pero los enemigos, lo que hay en el suelo y lo que se mueve en la sala son de
+  cada uno: si él mata a un enemigo, en tu mundo sigue vivo. Lo que activa en la
+  sala (un interruptor, una antorcha, una sala sin enemigos) sí se activa
+  también en tu mundo, si estáis en la misma zona a la vez. En el tren no se ve
+  al otro. En F1 > Red local se ve dónde está el otro y se puede elegir su
+  aspecto (como es, más oscuro o medio transparente) para distinguirlo del tuyo.
+- Un cofre que abre uno ya lo encuentra abierto el otro (lo de dentro solo se lo
+  lleva el que lo abre, salvo los objetos, que llegan a los dos). Las llaves
+  pequeñas no se comparten: la puerta la abre el que tiene la llave, y queda
+  abierta para los dos.
+- No se comparten las rupias, la munición ni las pociones.
+- Si no os encontráis, escribid la IP del otro PC en "IP del otro PC" (la da
+  'ipconfig' en el Símbolo del sistema: Dirección IPv4). Usa el puerto UDP 47820.
+
+
+VELOCIDAD DEL JUEGO Y F1 > JUEGO
+-------------------------------
+El juego va a su velocidad original: la acción se actualiza 30 veces por segundo,
+como en la DS. Las versiones anteriores al 19 de diciembre de 2026 iban a 20, y
+Link y todo lo demás se movían a dos tercios de su velocidad.
+
+F1 > Juego tiene cambios sobre el juego original. Con todo en su valor por
+defecto, el juego es como en la DS.
+  Velocidad de Link  de 100 % (la original) a 200 %: lo rápido que va Link
+                     cuando lo mueves tú, al correr y al caminar. Sus piernas
+                     se mueven más deprisa con él. Las escenas en las que el
+                     juego lo mueve solo y el tren no cambian.
+
+
+TEXTOS Y MENÚS
+--------------
+Los diálogos, menús, iconos y el mapa son gráficos 2D de la DS (256x192). El
+programa los redibuja a la resolución interna con xBRZ para que no se vean
+pixelados: F1 > Gráficos > "Suavizar textos, menús e iconos" (activado de serie).
+Para ver los píxeles originales, desactívalo ahí.
+
+
+TEXTURAS HD Y MODS
+------------------
+Con el renderizador "Alta calidad (compute)", las texturas se suavizan con xBRZ.
+Para sustituir texturas por otras dibujadas a mano:
+  1. En F1 > Gráficos, activa "Volcar las texturas del juego". Al jugar, cada
+     textura nueva se guarda en texturas\volcado\ como PNG.
+  2. Edita las que quieras (a más resolución si quieres, mismo nombre de archivo)
+     y ponlas en texturas\ (en cualquier subcarpeta, menos "volcado").
+  3. Pulsa "Recargar" en F1 > Gráficos.
+
+
+NVIDIA DLSS FRAME GENERATION Y REFLEX (OPCIONAL)
+------------------------------------------------
+Con una NVIDIA GeForce RTX de la serie 40 o 50 y una pantalla de 100 Hz o más (por
+ejemplo, la de 165 Hz de un portátil; una de 60 o 72 Hz no sirve), el juego puede
+verse el doble de fluido: va a 60 FPS y DLSS Frame Generation crea una imagen
+intermedia entre cada dos, así que en pantalla se ven 120.
+
+Para activarlo:
+  1. F1 > Gráficos > NVIDIA > Presentación: "Vulkan (para DLSS Frame Generation)".
+  2. Pulsa "Reiniciar ahora" (o cierra el programa y vuelve a abrirlo).
+  3. "DLSS Frame Generation (x2)" viene marcado. Debajo se lee si está generando
+     imágenes o por qué no (por ejemplo, "pantalla de 72 Hz").
+Con F1 > Gráficos > Mostrar FPS se ve "60 FPS (120 en pantalla con DLSS FG)".
+
+Conviene saber:
+- Usa los archivos oficiales de NVIDIA que hay junto al .exe (sl.*.dll,
+  nvngx_dlssg.dll, NvLowLatencyVk.dll): NVIDIA Streamline 2.14.16 y DLSS Frame
+  Generation 310.9.16, del SDK de DLSS 4.5. Antes de cargarlos, el programa
+  comprueba que llevan la firma de NVIDIA. Sus licencias están en la carpeta
+  licencias-nvidia. Sin esos archivos el juego funciona igual, con OpenGL.
+- Windows tiene que tener activada la "Programación de GPU acelerada por hardware":
+  Configuración > Sistema > Pantalla > Gráficos > Cambiar la configuración de
+  gráficos predeterminada. Hay que reiniciar el PC después de activarla.
+- Con generación de imágenes no hay VSync: NVIDIA solo lo permite en Direct3D 12.
+  Para que la imagen no se corte, juega en pantalla completa (F11) en una pantalla
+  con G-SYNC, activado en el Panel de control de NVIDIA.
+- Se pausa sola con el menú F1 abierto, durante el avance rápido y si la ventana se
+  pasa a una pantalla de menos de 100 Hz.
+- NVIDIA Reflex (baja latencia) está en el mismo apartado. Con generación de
+  imágenes está siempre activado, como pide NVIDIA.
+- El juego es de 60 FPS: DLSS no sube la resolución (no hace falta, el 3D ya se
+  dibuja a la resolución interna) y la generación es x2, el máximo de una RTX 40.
+- La primera vez que se carga, el driver de NVIDIA puede buscar una versión más
+  nueva de DLSS (nvngx_update.exe); el programa no usa nada de lo que descargue.
+- Si con Vulkan algo va mal, vuelve a "OpenGL" en ese menú. Si el programa ni
+  siquiera abre, pon present_vulkan=0 en spirit-tracks.ini.
+
+
+LLEVARLO A OTRO PC
+------------------
+El programa es un solo archivo: spirit-tracks.exe no necesita instalar nada ni
+ningún otro archivo de esta carpeta. Para jugar en otro PC basta con:
+  - spirit-tracks.exe (y este LEEME.txt). En la carpeta del proyecto, el archivo
+    dist\spirit-tracks-windows.zip tiene los dos dentro de una carpeta.
+  - La ROM (Zelda-Spirit-Tracks.nds, versión europea): el programa no la incluye.
+  - Windows 10 u 11 de 64 bits.
+La primera vez pregunta dónde está la ROM, como aquí. La configuración y la
+partida de cada PC son suyas. Los archivos sl.*.dll, nvngx_dlssg.dll y
+NvLowLatencyVk.dll son opcionales: solo sirven para DLSS Frame Generation (RTX 40
+o 50) y Reflex. Con una RTX 2060, por ejemplo, el juego va igual sin ellos.
+Para avanzar juntos por la red local, usad los dos la misma versión del programa.
+
+
+PORTÁTILES CON NVIDIA (OPTIMUS)
+-------------------------------
+El programa pide la tarjeta NVIDIA por su cuenta. Si en F1 > Sistema aparece la
+gráfica integrada (Intel o AMD Radeon Graphics):
+  Configuración de Windows > Sistema > Pantalla > Gráficos > spirit-tracks.exe >
+  Opciones > Alto rendimiento.
+O en el Panel de control de NVIDIA > Administrar la configuración 3D >
+Configuración de programa > spirit-tracks.exe > Procesador de gráficos de alto
+rendimiento NVIDIA.
+
+
+SI ALGO FALLA
+-------------
+- Los mensajes del programa quedan en spirit-tracks.log, en esta carpeta. Cada 5
+  segundos apunta los FPS y en qué se va el tiempo de cada fotograma.
+- Si la imagen sale negra o rara, prueba otro renderizador en F1 > Gráficos
+  ("OpenGL clásico" o "Software").
+- Si va a tirones, baja la resolución interna o desactiva el escalado de texturas.
+
+La ROM no viene con el programa y no se comparte: cada persona necesita su propia
+copia del juego. El programa es software libre bajo la licencia GPL-3.0
+(LICENCIA.txt). No está afiliado a Nintendo.

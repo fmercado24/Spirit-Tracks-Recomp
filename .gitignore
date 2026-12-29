@@ -1,0 +1,23 @@
+# Never commit the ROM or anything extracted / generated from it.
+*.nds
+*.srl
+*.sav
+rom/
+build/
+gen/
+dist/
+# per-user files the program writes next to itself
+spirit-tracks.ini
+spirit-tracks.log
+capturas/
+texturas/
+# debug captures (ST_SHOT_DIR, ST_PRESENT_SHOTS)
+*.ppm
+
+__pycache__/
+*.pyc
+.venv/
+third_party/
+# editors
+.vscode/
+.idea/
