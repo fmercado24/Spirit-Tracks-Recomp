@@ -10,11 +10,23 @@ programa nativo, junto con un *runtime* que sustituye al hardware de la DS.
 
 Proyecto de aficionados, no oficial: no está afiliado a Nintendo ni cuenta con su apoyo.
 
+## Cómo jugar (Windows)
+
+1. Descarga `Spirit-Tracks-Recomp-…-Windows-x64.zip` de
+   [Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) y descomprímelo.
+2. Abre `spirit-tracks.exe` y elige tu copia del juego: la ROM europea (ver *ROM
+   compatible*). La partida se guarda a su lado.
+3. F1 abre el menú (gráficos, controles, red local...). El resto está en `LEEME.txt`.
+
+En Linux, por ahora, se compila desde el código (más abajo).
+
 **English.** A native PC port of *The Legend of Zelda: Spirit Tracks* (Nintendo DS,
 European release) made by static recompilation: the game's ARM code is translated to C
 and built together with a runtime on top of melonDS. No game data is included: you need
 your own dump of the ROM, and the build extracts and generates everything from it into
-folders git ignores. The documentation is in Spanish; the build steps are under
+folders git ignores. Windows builds are on the
+[Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) page; they need the
+European ROM (BKIP). The documentation is in Spanish; the build steps are under
 *Compilar y jugar en Ubuntu / WSL* and *Versión para Windows*. Licence: GPL-3.0.
 
 ## ROM compatible
@@ -197,7 +209,9 @@ copia la ROM a ningún sitio. Las instrucciones para jugar están en
 [docs/LEEME-windows.txt](docs/LEEME-windows.txt), que se copia como `LEEME.txt`.
 
 Para otro PC basta con `dist/spirit-tracks-windows.zip` (lo crea el mismo script): el
-`.exe`, `LEEME.txt` y `LICENCIA.txt` en una carpeta. El `.exe` está enlazado de forma estática (solo usa
+`.exe`, `LEEME.txt` y `LICENCIA.txt` en una carpeta. Para publicar una versión,
+`tools/package_release.sh v0.1.0` (con esa etiqueta de git en el commit actual) hace el
+zip de la release, sin las DLL de NVIDIA, que no se pueden redistribuir junto al programa. El `.exe` está enlazado de forma estática (solo usa
 DLL del propio Windows) y compilado para cualquier procesador x86-64, sin instrucciones
 del de este PC. El otro PC necesita, además, la ROM.
 

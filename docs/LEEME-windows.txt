@@ -278,11 +278,16 @@ Para activarlo:
 Con F1 > Gráficos > Mostrar FPS se ve "60 FPS (120 en pantalla con DLSS FG)".
 
 Conviene saber:
-- Usa los archivos oficiales de NVIDIA que hay junto al .exe (sl.*.dll,
-  nvngx_dlssg.dll, NvLowLatencyVk.dll): NVIDIA Streamline 2.14.16 y DLSS Frame
-  Generation 310.9.16, del SDK de DLSS 4.5. Antes de cargarlos, el programa
-  comprueba que llevan la firma de NVIDIA. Sus licencias están en la carpeta
-  licencias-nvidia. Sin esos archivos el juego funciona igual, con OpenGL.
+- Usa los archivos oficiales de NVIDIA (NVIDIA Streamline 2.14.16 y DLSS Frame
+  Generation 310.9.16, del SDK de DLSS 4.5). No vienen con el juego: son de NVIDIA,
+  con su propia licencia. Para añadirlos, descarga streamline-sdk-v2.14.16.zip de
+    https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16
+  y copia de su carpeta bin\x64 (no de bin\x64\development) estos siete archivos
+  junto a spirit-tracks.exe: sl.interposer.dll, sl.common.dll, sl.dlss_g.dll,
+  sl.reflex.dll, sl.pcl.dll, nvngx_dlssg.dll y NvLowLatencyVk.dll. Si compilas el
+  juego tú mismo, tools/build_windows.sh ya los pone, con sus licencias en la
+  carpeta licencias-nvidia. Antes de cargarlos, el programa comprueba que llevan
+  la firma de NVIDIA. Sin esos archivos el juego funciona igual, con OpenGL.
 - Windows tiene que tener activada la "Programación de GPU acelerada por hardware":
   Configuración > Sistema > Pantalla > Gráficos > Cambiar la configuración de
   gráficos predeterminada. Hay que reiniciar el PC después de activarla.
@@ -305,8 +310,8 @@ LLEVARLO A OTRO PC
 ------------------
 El programa es un solo archivo: spirit-tracks.exe no necesita instalar nada ni
 ningún otro archivo de esta carpeta. Para jugar en otro PC basta con:
-  - spirit-tracks.exe (y este LEEME.txt). En la carpeta del proyecto, el archivo
-    dist\spirit-tracks-windows.zip tiene los dos dentro de una carpeta.
+  - spirit-tracks.exe (y este LEEME.txt). El zip de cada versión en GitHub lleva
+    el .exe, este LEEME.txt y la licencia dentro de una carpeta.
   - La ROM (Zelda-Spirit-Tracks.nds, versión europea): el programa no la incluye.
   - Windows 10 u 11 de 64 bits.
 La primera vez pregunta dónde está la ROM, como aquí. La configuración y la
@@ -337,4 +342,7 @@ SI ALGO FALLA
 
 La ROM no viene con el programa y no se comparte: cada persona necesita su propia
 copia del juego. El programa es software libre bajo la licencia GPL-3.0
-(LICENCIA.txt). No está afiliado a Nintendo.
+(LICENCIA.txt), y su código está en
+  https://github.com/fmercado24/Spirit-Tracks-Recomp
+Las versiones nuevas salen en la página Releases de ese mismo enlace. No está
+afiliado a Nintendo.
