@@ -1,5 +1,5 @@
-// User settings (graphics, screens, controls, sound), kept in spirit-tracks.ini next
-// to the executable and edited from the F1 menu.
+// User settings (graphics, screens, controls, sound), kept in spirit-tracks.ini in the
+// data folder (next to the executable, unless one is given) and edited from the F1 menu.
 #pragma once
 
 #include <string>
@@ -121,14 +121,23 @@ struct Config {
     int version = kConfigVersion;     // of the ini file that was read
     // files: chosen by the user (first-start screen or F1 > Sistema), never searched for
     std::string rom;               // the game's ROM
-    std::string save;              // save file; empty = next to the ROM, same name, .sav
+    std::string save;              // save file; empty = default_save_path (ui.h)
 
     Config();
 };
 
 extern Config g_cfg;
+// fullscreen was turned on for this session only (RecompLauncher's Big Picture mode):
+// the ini keeps the player's own choice
+extern bool g_fullscreen_once;
 
 const std::string &base_dir();     // folder of the executable, ending in a separator
+// Where the program writes: settings, log, screenshots, texture packs and, when it was
+// given, the save. The executable's folder, unless one is given with --data or by a
+// launcher (RECOMPLAUNCHER_DATA): then everything goes there, saves in saves/.
+void set_data_dir(const std::string &dir);
+const std::string &data_dir();     // ending in a separator
+bool data_dir_given();
 std::string config_path();
 void config_load();
 void config_save();

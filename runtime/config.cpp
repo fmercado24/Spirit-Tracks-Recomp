@@ -115,7 +115,33 @@ const std::string &base_dir() {
     return dir;
 }
 
-std::string config_path() { return base_dir() + "spirit-tracks.ini"; }
+bool g_fullscreen_once;
+
+namespace {
+std::string g_data_dir;
+}
+
+void set_data_dir(const std::string &dir) {
+    if (dir.empty()) return;
+    g_data_dir = dir;
+    char last = g_data_dir.back();
+    if (last != '/' && last != '\\') {
+#ifdef _WIN32
+        g_data_dir += '\\';
+#else
+        g_data_dir += '/';
+#endif
+    }
+    SDL_CreateDirectory(g_data_dir.c_str());   // with the folders above it
+    // where texture packs and screenshots go, there for a launcher's buttons to open
+    SDL_CreateDirectory((g_data_dir + "texturas").c_str());
+    SDL_CreateDirectory((g_data_dir + "capturas").c_str());
+}
+
+const std::string &data_dir() { return g_data_dir.empty() ? base_dir() : g_data_dir; }
+bool data_dir_given() { return !g_data_dir.empty(); }
+
+std::string config_path() { return data_dir() + "spirit-tracks.ini"; }
 
 namespace {
 
@@ -287,7 +313,7 @@ void config_save() {
     fprintf(f, "# Zelda: Spirit Tracks (port de PC) - configuración. Se edita desde el menú (F1).\n");
     for (Field &fd : fields(c)) {
         if (fd.i) fprintf(f, "%s=%d\n", fd.name, *fd.i);
-        if (fd.b) fprintf(f, "%s=%d\n", fd.name, *fd.b ? 1 : 0);
+        if (fd.b) fprintf(f, "%s=%d\n", fd.name, *fd.b && !(fd.b == &c.fullscreen && g_fullscreen_once) ? 1 : 0);
         if (fd.s) fprintf(f, "%s=%s\n", fd.name, fd.s->c_str());
     }
     for (int a = 0; a < kActCount; a++) {

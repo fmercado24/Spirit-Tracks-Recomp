@@ -1,0 +1,189 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Spirit Tracks Recomp",
+  "repo": "fmercado24/Spirit-Tracks-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Spirit Tracks ROM (.nds), European release",
+      "help": "Only the European release works (game code BKIP).",
+      "formats": [{ "type": "file", "extensions": ["nds"] }],
+      "check": { "ids": ["BKIP"] },
+      "dumps": [{ "name": "Europe", "size": 134217728, "crc32": "84aa2400" }]
+    }
+  ],
+  "start": {
+    "program": ["spirit-tracks.exe", "spirit-tracks"],
+    "args": ["--game={input:game}"],
+    "opens": "game"
+  },
+  "saves": ["{data}/saves"],
+  "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/spirit-tracks.ini" }] }],
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Window Mode", "group": "Display",
+      "help": "F11 switches it in the game too.",
+      "choices": [
+        { "label": "Window", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "layout", "label": "Screens", "group": "Display",
+      "help": "How the DS's two screens are placed. Hybrid fills a 16:9 screen: the one with the 3D big, the other beside it.",
+      "choices": [
+        { "label": "Stacked, like the DS", "set": { "layout": "0" } },
+        { "label": "Side by side", "set": { "layout": "1" } },
+        { "label": "Hybrid", "set": { "layout": "2" } },
+        { "label": "One screen", "set": { "layout": "3" } }
+      ],
+      "defaults": { "layout": "0" }
+    },
+    {
+      "id": "fps_limit", "label": "Frame Rate", "group": "Display",
+      "help": "The game always runs at the DS's pace. Above 60, the frames in between are drawn by Smooth 3D Motion.",
+      "choices": [
+        { "label": "Your screen's", "set": { "fps_limit": "0" } },
+        { "label": "30", "set": { "fps_limit": "30" } },
+        { "label": "60, the DS's", "set": { "fps_limit": "60" } },
+        { "label": "120", "set": { "fps_limit": "120" } },
+        { "label": "144", "set": { "fps_limit": "144" } },
+        { "label": "165", "set": { "fps_limit": "165" } },
+        { "label": "240", "set": { "fps_limit": "240" } }
+      ],
+      "defaults": { "fps_limit": "0" }
+    },
+    {
+      "id": "smooth_3d", "label": "Smooth 3D Motion", "group": "Display",
+      "help": "The game draws its 3D 30 times a second; this draws it in between too, for 60 frames a second and more.",
+      "choices": [
+        { "label": "Off", "set": { "smooth_3d": "0" } },
+        { "label": "On", "set": { "smooth_3d": "1" } }
+      ],
+      "defaults": { "smooth_3d": "1" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "vsync": "0" } },
+        { "label": "On", "set": { "vsync": "1" } }
+      ],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "show_fps", "label": "Show FPS", "group": "Display", "advanced": true,
+      "choices": [
+        { "label": "Off", "set": { "show_fps": "0" } },
+        { "label": "On", "set": { "show_fps": "1" } }
+      ],
+      "defaults": { "show_fps": "0" }
+    },
+    {
+      "id": "renderer", "label": "3D Renderer", "group": "Graphics",
+      "help": "High quality needs OpenGL 4.3. Software draws exactly like the DS, at its own resolution.",
+      "choices": [
+        { "label": "High quality", "set": { "renderer": "2" } },
+        { "label": "Classic OpenGL", "set": { "renderer": "1" } },
+        { "label": "Software", "set": { "renderer": "0" } }
+      ],
+      "defaults": { "renderer": "2" }
+    },
+    {
+      "id": "scale", "label": "3D Resolution", "group": "Graphics",
+      "help": "Times the DS's 256x192. Automatic picks what your graphics card keeps at full speed.",
+      "choices": [
+        { "label": "Automatic", "set": { "scale": "0" } },
+        { "label": "1x, the DS's", "set": { "scale": "1" } },
+        { "label": "2x", "set": { "scale": "2" } },
+        { "label": "3x", "set": { "scale": "3" } },
+        { "label": "4x", "set": { "scale": "4" } },
+        { "label": "5x", "set": { "scale": "5" } },
+        { "label": "6x", "set": { "scale": "6" } },
+        { "label": "7x", "set": { "scale": "7" } },
+        { "label": "8x", "set": { "scale": "8" } }
+      ],
+      "defaults": { "scale": "0" }
+    },
+    {
+      "id": "texture_scale", "label": "Texture Upscaling", "group": "Graphics",
+      "help": "Smooths the game's textures with xBRZ.",
+      "choices": [
+        { "label": "Off", "set": { "texture_scale": "1" } },
+        { "label": "2x", "set": { "texture_scale": "2" } },
+        { "label": "3x", "set": { "texture_scale": "3" } },
+        { "label": "4x", "set": { "texture_scale": "4" } },
+        { "label": "5x", "set": { "texture_scale": "5" } },
+        { "label": "6x", "set": { "texture_scale": "6" } }
+      ],
+      "defaults": { "texture_scale": "4" }
+    },
+    {
+      "id": "smooth_2d", "label": "Smooth Text, Menus and Icons", "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "smooth_2d": "0" } },
+        { "label": "On", "set": { "smooth_2d": "1" } }
+      ],
+      "defaults": { "smooth_2d": "1" }
+    },
+    {
+      "id": "filter", "label": "Screen Filter", "group": "Graphics", "advanced": true,
+      "help": "How the picture is scaled to the window.",
+      "choices": [
+        { "label": "Sharp pixels", "set": { "filter": "0" } },
+        { "label": "Smooth", "set": { "filter": "1" } },
+        { "label": "Sharp and smooth", "set": { "filter": "2" } }
+      ],
+      "defaults": { "filter": "1" }
+    },
+    {
+      "id": "control_style", "label": "How to Play", "group": "Controls",
+      "help": "With a gamepad, buttons do what the stylus does on the DS: talk, sword, roll and the train's levers.",
+      "choices": [
+        { "label": "Gamepad, no touch screen", "set": { "control_style": "1" } },
+        { "label": "Touch screen, like the DS", "set": { "control_style": "0" } }
+      ],
+      "defaults": { "control_style": "1" }
+    },
+    {
+      "id": "link_speed", "label": "Link's Speed (%)", "group": "Gameplay",
+      "help": "100 is the original game.",
+      "slider": { "key": "link_speed", "min": 100, "max": 200, "step": 10, "format": "%d" },
+      "defaults": { "link_speed": "100" }
+    },
+    {
+      "id": "volume", "label": "Volume (%)", "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "volume": "100" }
+    },
+    {
+      "id": "pause_unfocused", "label": "Pause in the Background", "group": "Sound", "advanced": true,
+      "help": "Pauses the game while its window isn't in front.",
+      "choices": [
+        { "label": "Off", "set": { "pause_unfocused": "0" } },
+        { "label": "On", "set": { "pause_unfocused": "1" } }
+      ],
+      "defaults": { "pause_unfocused": "1" }
+    }
+  ],
+  "folders": {
+    "logs": [{ "path": "{data}" }],
+    "mods": [{ "path": "{data}/texturas" }],
+    "screenshots": [{ "path": "{data}/capturas" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Texture Packs Folder", "help": "HD texture packs go here, in any subfolder.", "open": "mods" },
+    { "id": "screenshots", "label": "Open Screenshots Folder", "help": "F12 takes a screenshot.", "open": "screenshots" }
+  ],
+  "exit_codes": {
+    "20": "This isn't the European Spirit Tracks ROM (game code BKIP), the only one this port runs. Pick your copy again on the game's page.",
+    "21": "The ROM couldn't be read. Pick your copy again on the game's page.",
+    "22": "The game couldn't open its window. It needs a graphics card with OpenGL 3.3 or newer and up-to-date drivers; spirit-tracks.log has the details.",
+    "23": "The ROM was refused while loading. Pick your copy again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "opengl": "3.3" } },
+    "linux": { "glibc": "2.35", "graphics": { "opengl": "3.3" } }
+  }
+}

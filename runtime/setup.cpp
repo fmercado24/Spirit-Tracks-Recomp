@@ -41,6 +41,9 @@ std::string rom_problem(const std::string &path) {
 }
 
 std::string default_save_path(const std::string &rom) {
+    // a data folder given by a launcher: everything the game makes stays there, whatever
+    // the ROM is called or wherever it is
+    if (data_dir_given()) return data_dir() + "saves" + data_dir().back() + "spirit-tracks.sav";
     size_t slash = rom.find_last_of("/\\");
     size_t dot = rom.find_last_of('.');
     if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return rom + ".sav";

@@ -255,7 +255,7 @@ public:
 
     int reload_packs() {
         pack.clear();
-        std::string root = base_dir() + "texturas";
+        std::string root = data_dir() + "texturas";
         scan(root);
         stats.pack_files = (int)pack.size();
         Generation++;
@@ -371,7 +371,7 @@ private:
 
     void write_dump(const uint32_t *in, uint32_t w, uint32_t h, uint64_t hash) {
         DumpWriter::Job job;
-        job.root = base_dir() + "texturas";
+        job.root = data_dir() + "texturas";
         job.dir = job.root + "/volcado";
         char name[96];
         snprintf(name, sizeof name, "/%ux%u_%016llx.png", w, h, (unsigned long long)hash);

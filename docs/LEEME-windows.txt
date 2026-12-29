@@ -257,10 +257,25 @@ TEXTURAS HD Y MODS
 Con el renderizador "Alta calidad (compute)", las texturas se suavizan con xBRZ.
 Para sustituir texturas por otras dibujadas a mano:
   1. En F1 > Gráficos, activa "Volcar las texturas del juego". Al jugar, cada
-     textura nueva se guarda en texturas\volcado\ como PNG.
+     textura nueva se guarda como PNG en la carpeta texturas, subcarpeta volcado.
   2. Edita las que quieras (a más resolución si quieres, mismo nombre de archivo)
-     y ponlas en texturas\ (en cualquier subcarpeta, menos "volcado").
+     y ponlas en la carpeta texturas (en cualquier subcarpeta, menos "volcado").
   3. Pulsa "Recargar" en F1 > Gráficos.
+La carpeta texturas está junto al programa; con RecompLauncher, en su carpeta de
+datos (el botón "Open Texture Packs Folder" de la página del juego la abre).
+
+
+CON RECOMPLAUNCHER
+------------------
+RecompLauncher (https://recomplauncher.com) instala y actualiza el juego desde las
+versiones de GitHub. Al instalarlo pide la ROM y la comprueba; después, "Play" abre
+el juego directamente, y la página del juego tiene sus ajustes principales.
+- Todo lo que el juego escribe queda en la carpeta recompdata, dentro de la del
+  juego: la configuración, el registro (spirit-tracks.log), las capturas, las
+  texturas y la partida, en recompdata/saves/spirit-tracks.sav. El launcher hace
+  copias de esa partida después de cada sesión.
+- Para seguir una partida que ya tenías (el .sav junto a la ROM, o el de la
+  consola), cierra el juego y cópiala allí con ese nombre: spirit-tracks.sav.
 
 
 NVIDIA DLSS FRAME GENERATION Y REFLEX (OPCIONAL)

@@ -650,7 +650,7 @@ void present(Machine &m, float brightness, bool game) {
     }
     if (g_shot_pending) {
         g_shot_pending = false;
-        std::string dir = base_dir() + "capturas";
+        std::string dir = data_dir() + "capturas";
         SDL_CreateDirectory(dir.c_str());
         std::string name = "spirit_tracks_" + timestamp() + ".png";
         if (video_save_window_png(dir + "/" + name)) osd_message("Captura guardada: capturas/%s", name.c_str());
@@ -954,6 +954,7 @@ void frontend_reset_auto_limit() {
 
 void frontend_set_fullscreen(bool on) {
     g_cfg.fullscreen = on;
+    g_fullscreen_once = false;   // the player's own choice from now on
     SDL_SetWindowFullscreen(g_win, on);
 }
 
@@ -995,6 +996,8 @@ bool frontend_init(const std::string &title, std::string &error) {
         error = std::string("SDL_Init: ") + SDL_GetError();
         return false;
     }
+    fprintf(stderr, "[video] SDL %d.%d.%d, video %s, audio %s\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION,
+            SDL_MICRO_VERSION, SDL_GetCurrentVideoDriver(), SDL_GetCurrentAudioDriver());
     if (const char *v = getenv("ST_SHOT_DIR")) g_shot_dir = v;
     if (const char *v = getenv("ST_SHOT_EVERY")) g_shot_every = (uint32_t)atoi(v);
     if (const char *v = getenv("ST_SHOT_FROM")) g_shot_from = (uint32_t)atoi(v);

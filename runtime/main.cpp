@@ -1,11 +1,15 @@
 // Entry point: settings, the window, the ROM, melonDS (direct boot, Spanish system
 // language), then the recompiled ARM9 program.
 //
-//   spirit-tracks [rom.nds]
-// Without an argument the ROM is the one the user picked before (kept in the ini); the
-// first time, or when that file is gone, the program asks for it (setup.cpp) instead of
+//   spirit-tracks [rom.nds] [--game=rom.nds] [--data=folder]
+// Without a ROM the ROM is the one the user picked before (kept in the ini); the first
+// time, or when that file is gone, the program asks for it (setup.cpp) instead of
 // searching the disk. The save file goes next to the ROM (.sav) unless the user chose
-// another one.
+// another one. --data (or RECOMPLAUNCHER_DATA, set by RecompLauncher) is the one folder
+// the program writes to: settings, log, screenshots, texture packs and the save.
+//
+// Exit codes (named in recomplauncher.json): 20 not the ROM this port runs, 21 the ROM
+// can't be read, 22 no usable OpenGL / window, 23 melonDS refused the ROM.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -24,6 +28,7 @@
 #include "config.h"
 #include "machine.h"
 #include "ui.h"
+#include "version.h"
 
 #ifdef _WIN32
 // Laptops with two GPUs (NVIDIA Optimus, AMD PowerXpress): run on the dedicated one.
@@ -40,6 +45,8 @@ std::string g_save_path;
 using namespace melonDS;
 
 namespace {
+
+enum ExitCode : int { kExitRom = 20, kExitRomRead = 21, kExitVideo = 22, kExitCart = 23 };
 
 const char *kTitle = "Zelda: Spirit Tracks";
 
@@ -84,13 +91,50 @@ bool is_wsl() {
 }
 #endif
 
+// The messages go to spirit-tracks.log in the data folder: always on Windows (a windowed
+// program has no console), on Linux when a data folder is given or in the release build
+// (ST_LOG_FILE). The previous run's stays as spirit-tracks.previous.log.
+void open_log() {
+#if !defined(_WIN32) && !defined(ST_LOG_FILE)
+    if (!rt::data_dir_given()) return;
+#endif
+    std::string log = rt::data_dir() + "spirit-tracks.log", old = rt::data_dir() + "spirit-tracks.previous.log";
+    SDL_RemovePath(old.c_str());
+    SDL_RenamePath(log.c_str(), old.c_str());
+    if (FILE *f = freopen(log.c_str(), "w", stderr)) setvbuf(f, nullptr, _IONBF, 0);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
-#ifdef _WIN32
-    // a windowed program has no console: keep the messages in a log next to it
-    if (FILE *f = freopen((rt::base_dir() + "spirit-tracks.log").c_str(), "w", stderr)) setvbuf(f, nullptr, _IONBF, 0);
-#else
+    // the ROM (--game=path, --game path, or the path alone) and the data folder
+    std::string game_arg, data_arg, bad_args;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto option = [&](const char *name, std::string &out) {
+            size_t n = strlen(name);
+            if (a == name && i + 1 < argc) {
+                out = argv[++i];
+                return true;
+            }
+            if (a.size() > n && a.compare(0, n, name) == 0 && a[n] == '=') {
+                out = a.substr(n + 1);
+                return true;
+            }
+            return false;
+        };
+        if (option("--game", game_arg) || option("--data", data_arg)) continue;
+        if (!a.empty() && a[0] != '-') game_arg = a;
+        else bad_args += " " + a;
+    }
+    if (data_arg.empty())
+        if (const char *v = getenv("RECOMPLAUNCHER_DATA")) data_arg = v;
+    rt::set_data_dir(data_arg);
+    open_log();
+    fprintf(stderr, "[rt] Spirit Tracks Recomp %s\n", ST_VERSION);
+    if (!bad_args.empty()) fprintf(stderr, "[rt] unknown options:%s\n", bad_args.c_str());
+    if (rt::data_dir_given()) fprintf(stderr, "[rt] data folder %s\n", rt::data_dir().c_str());
+#ifndef _WIN32
     // WSL: draw on the real GPU through Direct3D 12 (the NVIDIA one if there is one), and
     // without Mesa's driver thread: as fast here, and one less place for that driver's
     // texture upload deadlock (see TexcacheUploadViaBuffer in video.cpp) to hide.
@@ -101,21 +145,24 @@ int main(int argc, char **argv) {
     }
 #endif
     rt::config_load();
+    // RecompLauncher's Big Picture mode (a controller and a TV): full screen, this time
+    if (const char *mode = getenv("RECOMPLAUNCHER_MODE"))
+        if (strcmp(mode, "bigpicture") == 0 && !rt::g_cfg.fullscreen) rt::g_cfg.fullscreen = rt::g_fullscreen_once = true;
 
     std::string error;
     if (!rt::frontend_init(kTitle, error)) {
         error_box(error);
-        return 1;
+        return kExitVideo;
     }
 
     // the ROM: the command line, else the one the user picked before, else ask
     std::string rom_path, save_choice = rt::g_cfg.save;
-    if (argc > 1) {
-        rom_path = absolute(argv[1]);
+    if (!game_arg.empty()) {
+        rom_path = absolute(game_arg);
         std::string why = rt::rom_problem(rom_path);
         if (!why.empty()) {
             error_box(why + "\n\n" + rom_path);
-            return 1;
+            return kExitRom;
         }
         if (rom_path != rt::g_cfg.rom) save_choice.clear();
     } else {
@@ -134,7 +181,7 @@ int main(int argc, char **argv) {
     std::unique_ptr<u8[]> rom = read_file(rom_path, rom_len);
     if (!rom) {
         error_box("No se pudo leer la ROM: " + rom_path);
-        return 1;
+        return kExitRomRead;
     }
     rt::g_cfg.rom = rom_path;
     rt::g_cfg.save = save_choice;
@@ -142,6 +189,8 @@ int main(int argc, char **argv) {
 
     rt::g_save_path = save_choice.empty() ? rt::default_save_path(rom_path) : save_choice;
     if (const char *v = getenv("ST_SAVE")) rt::g_save_path = v;   // debug: use another save file
+    size_t slash = rt::g_save_path.find_last_of("/\\");
+    if (slash != std::string::npos) SDL_CreateDirectory(rt::g_save_path.substr(0, slash).c_str());   // saves/ the first time
     u32 save_len = 0;
     auto save = read_file(rt::g_save_path, save_len);
     fprintf(stderr, "[rt] ROM %s\n[rt] save %s%s\n", rom_path.c_str(), rt::g_save_path.c_str(),
@@ -170,7 +219,7 @@ int main(int argc, char **argv) {
     auto cart = NDSCart::ParseROM(std::move(rom), rom_len, nullptr, std::move(cart_args));
     if (!cart) {
         error_box("melonDS no pudo cargar la ROM.");
-        return 1;
+        return kExitCart;
     }
     m->SetNDSCart(std::move(cart));
     m->Reset();

@@ -34,7 +34,7 @@ namespace rt {
 bool frontend_blowing();
 bool frontend_mic_active();   // the PC's microphone is open (F1 > Sonido)
 int frontend_mic_read(int16_t *data, int count);
-const std::string &base_dir();
+const std::string &data_dir();
 extern std::string g_save_path;
 }
 
@@ -47,7 +47,7 @@ void SignalStop(StopReason reason, void *) {
 // ---------------------------------------------------------------- files
 
 // melonDS's own files (the shader cache) live next to the executable.
-std::string GetLocalFilePath(const std::string &filename) { return rt::base_dir() + filename; }
+std::string GetLocalFilePath(const std::string &filename) { return rt::data_dir() + filename; }
 
 FileHandle *OpenFile(const std::string &path, FileMode mode) {
     if ((mode & (FileMode::ReadWrite | FileMode::Append)) == FileMode::None) return nullptr;
