@@ -25,13 +25,25 @@ add_subdirectory(${TP}/melonDS EXCLUDE_FROM_ALL)
 # the OpenGL declarations melonDS uses (its own glad loader), as its Qt frontend sets it
 target_compile_definitions(core PUBLIC MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 
-# --- SDL3: the system one on Linux; built from source (static) for Windows
-if(WIN32)
+# --- SDL3: the system one on Linux; built from source (static) for Windows and for the
+# portable Linux build (ST_PORTABLE, tools/build_linux.sh)
+set(ST_PORTABLE OFF CACHE BOOL "Linux release build: SDL3 and the C++ library linked in, the log in a file")
+if(WIN32 OR ST_PORTABLE)
   set(SDL_SHARED OFF CACHE BOOL "" FORCE)
   set(SDL_STATIC ON CACHE BOOL "" FORCE)
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
   set(SDL_TESTS OFF CACHE BOOL "" FORCE)
   set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+  if(NOT WIN32)
+    # the system's own libraries (X11, Wayland, PipeWire, PulseAudio, ALSA, D-Bus, udev)
+    # are loaded when the program starts, whichever versions the player's system has;
+    # left out: KMS/DRM (no desktop), IBus, libusb, JACK, sndio, OSS, io_uring, and
+    # FriBidi / libthai (right-to-left and Thai text in message boxes)
+    set(SDL_DEPS_SHARED ON CACHE BOOL "" FORCE)
+    foreach(o SDL_KMSDRM SDL_IBUS SDL_HIDAPI_LIBUSB SDL_JACK SDL_SNDIO SDL_OSS SDL_LIBURING SDL_FRIBIDI SDL_LIBTHAI SDL_RPATH)
+      set(${o} OFF CACHE BOOL "" FORCE)
+    endforeach()
+  endif()
   add_subdirectory(${TP}/SDL EXCLUDE_FROM_ALL)
   set(SDL_TARGET SDL3::SDL3-static)
 else()
@@ -98,6 +110,12 @@ target_compile_options(spirit-tracks PRIVATE -Wall -Wno-unused-parameter -Wno-mi
 set_source_files_properties(runtime/image.cpp PROPERTIES COMPILE_OPTIONS "-w")
 target_link_libraries(spirit-tracks PRIVATE game core frontend_deps ${SDL_TARGET})
 set_target_properties(spirit-tracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+if(ST_PORTABLE AND NOT WIN32)
+  # runs on any Linux with the C library it was built against (tools/build_linux.sh: an
+  # old one) and nothing else of the compiler's
+  target_compile_definitions(spirit-tracks PRIVATE ST_LOG_FILE)
+  target_link_options(spirit-tracks PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 
 # --- profile-guided optimization (clang) of the emulation around the game (melonDS: the
 # ARM7, 2D, geometry, sound), the frontend libraries and the runtime; tools/pgo.sh
