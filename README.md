@@ -161,6 +161,10 @@ ninja -C build/cmake
 tools/pgo.sh        # opcional: recompila con optimización guiada por perfiles (~5 minutos)
 ```
 
+Desde una copia limpia del repositorio, todo eso tarda unos dos minutos en un procesador
+de 32 hilos. Cada archivo generado necesita unos 400 MB de memoria al compilarse: con
+poca RAM, limita los trabajos en paralelo (`ninja -C build/cmake -j4`).
+
 Sin argumento, la primera vez el programa pregunta dónde está la ROM y lo recuerda.
 La partida se guarda en `Zelda-Spirit-Tracks.sav`, al lado de la ROM (o en el `.sav` que
 se elija en esa pantalla).

@@ -9,5 +9,5 @@ DEST="$ROOT/third_party/melonDS"
 
 rm -rf "$DEST"
 mkdir -p "$ROOT/third_party"
-git clone -q --depth 1 --branch "$TAG" https://github.com/melonDS-emu/melonDS "$DEST"
+git -c advice.detachedHead=false clone -q --depth 1 --branch "$TAG" https://github.com/melonDS-emu/melonDS "$DEST"
 echo "melonDS $TAG ($(git -C "$DEST" rev-parse --short HEAD)) -> $DEST"
