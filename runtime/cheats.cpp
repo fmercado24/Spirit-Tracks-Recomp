@@ -214,14 +214,20 @@ bool cheats_read_story(uint32_t flags[32]) {
     return true;
 }
 
-void cheats_add_story(const uint32_t flags[32]) {
+// Sets (or clears) those bits of a word, written only if that changes it.
+static void change(uint32_t a, uint32_t bits, bool set) {
+    uint32_t v = rd32(a), to = set ? v | bits : v & ~bits;
+    if (to != v) wr32(a, to);
+}
+
+static void change_story(const uint32_t flags[32], bool set) {
     uint32_t a;
     if (!story(a)) return;
-    for (int i = 0; i < 32; i++) {
-        uint32_t v = rd32(a + 4 * i);
-        if (flags[i] & ~v) wr32(a + 4 * i, v | flags[i]);
-    }
+    for (int i = 0; i < 32; i++) change(a + 4 * i, flags[i], set);
 }
+
+void cheats_add_story(const uint32_t flags[32]) { change_story(flags, true); }
+void cheats_clear_story(const uint32_t flags[32]) { change_story(flags, false); }
 
 bool cheats_read_world(CheatWorld &w) {
     uint32_t g = saved_courses(), p, inv;
@@ -243,32 +249,33 @@ bool cheats_read_world(CheatWorld &w) {
     return true;
 }
 
-void cheats_add_world(const CheatWorld &add) {
+static void change_world(const CheatWorld &w, bool set) {
     uint32_t g = saved_courses(), p, inv;
     if (!g || !find(p, inv)) return;
-    auto set = [](uint32_t a, uint32_t bits) {
-        if (bits & ~rd32(a)) wr32(a, rd32(a) | bits);
-    };
-    for (int i = 0; i < CheatWorld::kCourses; i++) set(g + 0x30 + 8 * i, add.courses[i]);
+    for (int i = 0; i < CheatWorld::kCourses; i++) change(g + 0x30 + 8 * i, w.courses[i], set);
     for (int i = 0; i < CheatWorld::kRooms; i++)
-        for (int j = 0; j < 2; j++) set(g + 0x330 + 8 * i + 4 * j, add.rooms[i][j]);
+        for (int j = 0; j < 2; j++) change(g + 0x330 + 8 * i + 4 * j, w.rooms[i][j], set);
     Loaded l;   // and the loaded course's, which go back over those when it is left
     if (!loaded(l)) return;
-    if (l.course >= 0) set(l.stage + 0xb0, add.courses[l.course]);
+    if (l.course >= 0) change(l.stage + 0xb0, w.courses[l.course], set);
     for (int k = 0; k < l.rooms; k++) {
         uint32_t rec = l.record[k];
         int room = rd16(rec + 4);
         if (room >= CheatWorld::kRooms) continue;
-        set(rec + 0x4c, add.rooms[room][0]);
-        set(rec + 0x1c, add.rooms[room][1]);
+        change(rec + 0x4c, w.rooms[room][0], set);
+        change(rec + 0x1c, w.rooms[room][1], set);
     }
 }
+
+void cheats_add_world(const CheatWorld &add) { change_world(add, true); }
+void cheats_clear_world(const CheatWorld &clear) { change_world(clear, false); }
 
 bool cheats_read_course_marks(CheatCourseMarks &m) {
     m = CheatCourseMarks();
     Loaded l;
     if (!loaded(l)) return false;
     m.scene = l.scene;
+    m.stage = l.stage;
     m.course = rd32(l.stage + 0xac);
     m.rooms = l.rooms;
     for (int k = 0; k < l.rooms; k++) {
@@ -280,21 +287,21 @@ bool cheats_read_course_marks(CheatCourseMarks &m) {
     return true;
 }
 
-void cheats_add_course_marks(const CheatCourseMarks &add) {
+static void change_course_marks(const CheatCourseMarks &m, bool set) {
     Loaded l;
-    if (!loaded(l) || l.scene != add.scene) return;
-    auto set = [](uint32_t a, uint32_t bits) {
-        if (bits & ~rd32(a)) wr32(a, rd32(a) | bits);
-    };
-    set(l.stage + 0xac, add.course);
-    for (int i = 0; i < add.rooms && i < CheatCourseMarks::kRooms; i++)
+    if (!loaded(l) || l.scene != m.scene) return;
+    change(l.stage + 0xac, m.course, set);
+    for (int i = 0; i < m.rooms && i < CheatCourseMarks::kRooms; i++)
         for (int k = 0; k < l.rooms; k++) {
             uint32_t rec = l.record[k];
-            if (rd8(rec) != add.room[i]) continue;
-            set(rec + 0x20, add.marks[i][0]);
-            for (int j = 0; j < 10; j++) set(rec + 0x24 + 4 * j, add.marks[i][1 + j]);
+            if (rd8(rec) != m.room[i]) continue;
+            change(rec + 0x20, m.marks[i][0], set);
+            for (int j = 0; j < 10; j++) change(rec + 0x24 + 4 * j, m.marks[i][1 + j], set);
         }
 }
+
+void cheats_add_course_marks(const CheatCourseMarks &add) { change_course_marks(add, true); }
+void cheats_clear_course_marks(const CheatCourseMarks &clear) { change_course_marks(clear, false); }
 
 bool cheats_read(CheatState &s) {
     uint32_t p, inv;

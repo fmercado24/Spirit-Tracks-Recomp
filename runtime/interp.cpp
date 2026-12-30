@@ -401,13 +401,40 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     };
     if (!align(np, nc, along, kMaxEdits, with)) return;
     std::vector<char> used((size_t)np, 0);
+    // A vertex clipping made (on the screen's edge) is another place of the surface in each
+    // scene: what it was is where its surface was, moved as the polygon's own vertices
+    // moved (sliding along the edge), with what it has now (texture, depth, colour). Taken
+    // from the pair's vertex, the texture between the two places shifts across the polygon
+    // on the way (a big floor polygon with one vertex of its own waves).
     auto take_pair = [&](long j, long i, uint32_t rot) {
         Poly &c = cur.polys[j];
         const Poly &p = prev.polys[i];
         used[i] = 1;
         uint32_t n = c.p.NumVertices;
+        int32_t sx = 0, sy = 0, k = 0;
+        for (uint32_t v = 0; v < n; v++) {
+            const Vertex &a = c.v[v], &q = p.v[(v + rot) % n];
+            if (a.Clipped || q.Clipped) continue;
+            sx += a.HiresPosition[0] - q.HiresPosition[0], sy += a.HiresPosition[1] - q.HiresPosition[1], k++;
+        }
+        int32_t odx = k ? sx / k : mvx[j], ody = k ? sy / k : mvy[j];
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &q = p.v[(v + rot) % n];
+            if (c.v[v].Clipped || q.Clipped) {
+                const Vertex &a = c.v[v];
+                int e = a.Clipped ? edges(a) : 0;
+                int32_t mx = (e & 3) ? 0 : odx, my = (e & 12) ? 0 : ody;
+                c.prev_hx[v] = a.HiresPosition[0] - mx;
+                c.prev_hy[v] = a.HiresPosition[1] - my;
+                c.prev_fx[v] = a.FinalPosition[0] - (mx >> 4);
+                c.prev_fy[v] = a.FinalPosition[1] - (my >> 4);
+                c.prev_z[v] = a.Position[2];
+                c.prev_w[v] = a.Position[3];
+                c.prev_tc[v][0] = a.TexCoords[0];
+                c.prev_tc[v][1] = a.TexCoords[1];
+                for (int q3 = 0; q3 < 3; q3++) c.prev_col[v][q3] = a.FinalColor[q3];
+                continue;
+            }
             c.prev_hx[v] = q.HiresPosition[0];
             c.prev_hy[v] = q.HiresPosition[1];
             c.prev_fx[v] = q.FinalPosition[0];
@@ -564,6 +591,22 @@ int64_t shape(const Vertex *const *v, uint32_t n, bool &convex) {
     return area;
 }
 
+// The longest edge of c on the way (v) is longer than its longest in either scene, by
+// over a quarter and 2 pixels. A polygon that moves, turns or comes nearer as one has its
+// edges on the way between their lengths in the two scenes, or shorter.
+bool stretched(const Poly &c, const Vertex *const *v, uint32_t n) {
+    int64_t then = 0, now = 0, way = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t k = (i + 1) % n;
+        auto sq = [](int64_t x, int64_t y) { return x * x + y * y; };
+        then = std::max(then, sq(c.prev_hx[k] - c.prev_hx[i], c.prev_hy[k] - c.prev_hy[i]));
+        now = std::max(now, sq(c.v[k].HiresPosition[0] - c.v[i].HiresPosition[0], c.v[k].HiresPosition[1] - c.v[i].HiresPosition[1]));
+        way = std::max(way, sq(v[k]->HiresPosition[0] - v[i]->HiresPosition[0], v[k]->HiresPosition[1] - v[i]->HiresPosition[1]));
+    }
+    double longest = std::sqrt((double)std::max(then, now));
+    return std::sqrt((double)way) > longest * 1.25 + 32;
+}
+
 // What melonDS's SubmitPolygon works out from the vertices (GPU3D.cpp).
 void finish(Polygon &o, bool depth) {
     uint32_t n = o.NumVertices;
@@ -641,10 +684,13 @@ void build(const Scene &s, float t) {
                     x.TexCoords[k] = (int16_t)lerp(c.prev_tc[v][k], x.TexCoords[k], t);
             for (int k = 0; k < 3; k++) x.FinalColor[k] = lerp(c.prev_col[v][k], x.FinalColor[k], t);
         }
-        // turned over or bent on the way (seen edge-on): drawn where it is
+        // turned over or bent on the way (seen edge-on), or stretched longer than it is in
+        // either scene (its corners paired with places that do not belong together: a
+        // sliver across the picture): drawn where it is
         bool convex_now, convex_then;
         int64_t now = shape(c.p.Vertices, nv, convex_now), then = shape(o.Vertices, nv, convex_then);
-        if (nv >= 3 && ((now > 0) != (then > 0) || (now < 0) != (then < 0) || (convex_now && !convex_then))) {
+        if (nv >= 3 && ((now > 0) != (then > 0) || (now < 0) != (then < 0) || (convex_now && !convex_then) ||
+                        stretched(c, o.Vertices, nv))) {
             for (uint32_t v = 0; v < nv; v++) verts[v] = c.v[v];
             continue;
         }

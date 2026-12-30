@@ -148,9 +148,13 @@ también puede hacerlo DLSS Frame Generation (x2).
   firma de cada polígono (textura, paleta, atributos sin el ID), movimiento por regiones
   de la pantalla ponderado por área, una segunda alineación que exige moverse como su
   región, y los polígonos sin pareja se mueven con la mediana de sus vecinos. Los
-  recortados por el borde de la pantalla emparejan sus vértices interiores, y los del
-  borde se deslizan por él (con sus coordenadas de textura y colores interpolados). Una
-  escena con menos del 60 % emparejado (un corte de cámara) se ve tal cual. El
+  recortados por el borde de la pantalla emparejan sus vértices interiores, y los que crea
+  el recorte se deslizan por el borde con el movimiento de los demás vértices del polígono,
+  con la profundidad, las coordenadas de textura y el color de la escena nueva: en cada
+  escena son otro punto de la superficie, e interpolarlos ondulaba las texturas del suelo
+  junto al borde. Un polígono que en la imagen intermedia sale estirado (una arista más
+  larga que en las dos escenas) se dibuja donde está. Una escena con menos del 60 %
+  emparejado (un corte de cámara) se ve tal cual. El
   renderizador compute dibuja la lista interpolada en texturas propias
   (`RenderExtraFrame`), y el compositor la junta con el 2D del último fotograma en una
   tercera salida, sin tocar la imagen del propio fotograma ni la captura de pantalla de la
@@ -314,8 +318,11 @@ de jugar:
   izquierdo mueve la palanca de marchas (arriba / abajo, una marcha por empujón) y la del
   desvío (izquierda / derecha), la voltereta tira del silbato, la espada dispara el cañón y
   el stick derecho mira alrededor (deslizando el lápiz desde el borde de la pantalla, como
-  en la DS). Fuera del control directo de Link (menús, diálogos, escenas), esos botones son
-  A, B e Y de la DS y el stick hace de cruceta.
+  en la DS). Fuera del control directo de Link (menús, diálogos, escenas, o con un objeto
+  preparado), esos botones son A, B e Y de la DS y el stick hace de cruceta. Lo dice el
+  jugador de tierra (`0x027e0478`, el que apunta `*(0x027e0ce0) + 0x40`): sus marcas de
+  `+0x104` cuando el juego lleva a Link (bit 2), no le deja moverse (10), mueve a Zelda (5)
+  o tiene un objeto fuera (8 y 9); las demás (Zelda acompañándole en la Torre) no cuentan.
 - **Pantalla táctil (como en la DS)**: los botones son los de la consola y la pantalla de
   abajo se toca con el ratón o con un puntero que mueve el stick derecho.
 
@@ -377,9 +384,13 @@ por las propias funciones del juego, llamadas desde el bucle principal (`rt_main
 progreso. Cada una envía por UDP (difusión a cada red del PC, puerto 47820, y además a las
 copias que ya conoce y a una IP opcional) sus objetos, carcaj, bolsa de bombas, corazones y
 las 1024 marcas de la historia (`*(0x027e09b8) + 0x14`). Lo que otra tiene y esta no, se le
-da como lo da el juego; nunca se quita nada, salvo los objetos que otra copia pierde dentro
-de una misma sesión (una espada cambiada por otra). Al cargar otra partida empieza una
-sesión nueva y desde ella solo se añade, así que una partida antigua no quita nada.
+da como lo da el juego. Cada copia envía solo lo que ha hecho su propio juego, no lo que
+le ha llegado de otra (si lo devolviera, una marca que el juego pone solo un rato y ya ha
+quitado le volvería a la copia de la que salió). No se quita nada, salvo lo que la copia de
+la que vino quita ella misma dentro de una misma sesión: los objetos que pierde (una espada
+cambiada por otra) y las marcas que su juego borra (un pasajero que se baja). Al cargar
+otra partida empieza una sesión nueva y desde ella solo se añade, así que una partida
+antigua no quita nada.
 También van las marcas que el juego guarda de cada curso (mazmorra, pueblo, campo) y de
 cada sala (cofres abiertos, puertas abiertas con llave, interruptores que se quedan) y,
 entre dos copias en la misma escena, las marcas pasajeras que una activa (un interruptor

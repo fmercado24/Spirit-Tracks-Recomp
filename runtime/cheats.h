@@ -58,7 +58,8 @@ void cheats_set_keys(int n);
 // (what has happened, who has been met, which tracks are back...). False outside the
 // adventure.
 bool cheats_read_story(uint32_t flags[32]);
-void cheats_add_story(const uint32_t flags[32]);   // sets these too (never clears any)
+void cheats_add_story(const uint32_t flags[32]);     // sets these too
+void cheats_clear_story(const uint32_t flags[32]);   // clears these
 
 // The world: the marks the game keeps of each course (a dungeon, a village, a field...)
 // and of each room in it: chests opened, doors unlocked, switches that stay pressed...
@@ -69,7 +70,8 @@ struct CheatWorld {
     uint32_t rooms[kRooms][2] = {};    // a room's marks (two words)
 };
 bool cheats_read_world(CheatWorld &w);
-void cheats_add_world(const CheatWorld &add);   // sets these too (never clears any)
+void cheats_add_world(const CheatWorld &add);       // sets these too
+void cheats_clear_world(const CheatWorld &clear);   // clears these
 
 // The marks of the course Link is in that last only while he is there (switches held,
 // rooms cleared, torches lit...). False when no course is loaded (the train, a menu,
@@ -77,13 +79,16 @@ void cheats_add_world(const CheatWorld &add);   // sets these too (never clears 
 struct CheatCourseMarks {
     static constexpr int kRooms = 48, kWords = 11;
     int scene = -1;
+    uint32_t stage = 0;                       // where the game keeps them (here: a scene
+                                              // loaded again starts its marks over)
     uint32_t course = 0;                      // the course's
     int rooms = 0;
     uint8_t room[kRooms] = {};                // each room's number
     uint32_t marks[kRooms][kWords] = {};      // and its marks
 };
 bool cheats_read_course_marks(CheatCourseMarks &m);
-void cheats_add_course_marks(const CheatCourseMarks &add);   // only in that scene; sets, never clears
+void cheats_add_course_marks(const CheatCourseMarks &add);       // only in that scene: sets these
+void cheats_clear_course_marks(const CheatCourseMarks &clear);   // only in that scene: clears these
 
 // Once per frame: the cheats that stay on (infinite health, infinite ammunition).
 void cheats_frame();

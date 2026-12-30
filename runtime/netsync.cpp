@@ -11,13 +11,16 @@
 // while Link is there: a switch pressed by one is pressed for the other). cheats.cpp.
 //
 // What another copy gets is given here too, as the game gives it (cheats.cpp), between
-// frames. Nothing is ever taken away, but for one case: an item another copy loses while
-// it plays (a sword swapped for a better one, a cheat) goes from this one too. A copy
-// that starts its adventure again (it loads a file) starts a new session, and from a new
-// session the others only add what they lack: loading an older file takes nothing from
-// anyone. The story is only added to: the game never clears a mark it has set, as far as
-// its saves and the tests show. The world too; and of the passing marks, only what one
-// copy sets while both are in the scene.
+// frames. Each copy sends only what its own game did: a mark that came from another copy
+// is not sent back as its own (sent back, a mark the game that set it has cleared since
+// would come back to it: some are only for a while, a passenger on board, what an event
+// is doing...). Nothing is taken away, but what the copy it came from takes away itself,
+// in the same session: a mark its game clears goes from the copies that got it from it
+// (if their games have not changed it), and an item it loses while it plays (a sword
+// swapped for a better one, a cheat) goes from them too. A copy that starts its
+// adventure again (it loads a file) starts a new session, and from a new session the
+// others only add what they lack: loading an older file takes nothing from anyone. Of the
+// passing marks, only what one copy does while both are in the scene.
 #include "netsync.h"
 
 #ifdef _WIN32
@@ -104,7 +107,7 @@ struct Progress {
 };
 
 constexpr uint32_t kMagic = 0x79735453;   // "STsy"
-constexpr uint16_t kVersion = 2;
+constexpr uint16_t kVersion = 3;          // 3: only what each copy's game did (0.3.0)
 constexpr int kPacketSize = 2628;         // and 48 bytes per room of the passing marks
 constexpr int kRoomBytes = 4 + 4 * CheatCourseMarks::kWords;
 constexpr int kNameBytes = 24;
@@ -131,6 +134,20 @@ struct Peer {
     uint32_t session = 0;
     Progress base;
 };
+
+// The marks that came from other copies and are in this game as they came (its game has
+// not cleared them since): not this copy's own, so not sent; and when the copy they
+// came from clears one, it is cleared here too. The passing marks, of one visit to a
+// scene: by room number.
+struct Given {
+    uint32_t story[32] = {};
+    CheatWorld world;
+    int scene = -1;
+    uint32_t stage = 0;
+    uint32_t course = 0;
+    uint32_t rooms[256][CheatCourseMarks::kWords] = {};
+};
+Given g_given;
 
 Socket g_sock = kNoSocket;
 int g_port = 0;
@@ -331,6 +348,41 @@ bool read_progress(Progress &p) {
     return true;
 }
 
+// What this game has of its own: what it has now, less what came from other copies. A
+// given mark the game has cleared is its own again (if it sets it again, that is its own).
+void keep_own(Progress &p) {
+    Given &g = g_given;
+    for (int i = 0; i < 32; i++) {
+        g.story[i] &= p.story[i];
+        p.story[i] &= ~g.story[i];
+    }
+    for (int i = 0; i < CheatWorld::kCourses; i++) {
+        g.world.courses[i] &= p.world.courses[i];
+        p.world.courses[i] &= ~g.world.courses[i];
+    }
+    for (int i = 0; i < CheatWorld::kRooms; i++)
+        for (int j = 0; j < 2; j++) {
+            g.world.rooms[i][j] &= p.world.rooms[i][j];
+            p.world.rooms[i][j] &= ~g.world.rooms[i][j];
+        }
+    CheatCourseMarks &m = p.marks;
+    if (m.scene != g.scene || m.stage != g.stage) {   // another visit: its marks start at zero
+        g.scene = m.scene;
+        g.stage = m.stage;
+        g.course = 0;
+        memset(g.rooms, 0, sizeof g.rooms);
+    }
+    if (m.scene < 0) return;
+    g.course &= m.course;
+    m.course &= ~g.course;
+    for (int k = 0; k < m.rooms; k++)
+        for (int j = 0; j < CheatCourseMarks::kWords; j++) {
+            uint32_t &given = g.rooms[m.room[k]][j];
+            given &= m.marks[k][j];
+            m.marks[k][j] &= ~given;
+        }
+}
+
 void send_progress(bool in_game, const Progress &p) {
     static std::vector<uint8_t> packet;
     int rooms = in_game && g_cfg.lan_world && p.marks.scene >= 0 ? std::min(p.marks.rooms, CheatCourseMarks::kRooms) : 0;
@@ -405,9 +457,54 @@ bool new_marks(const CheatCourseMarks &now, const CheatCourseMarks &before, Chea
     return any;
 }
 
+// The passing marks one has cleared since its last message, while in its scene.
+bool gone_marks(const CheatCourseMarks &now, const CheatCourseMarks &before, CheatCourseMarks &gone) {
+    gone = CheatCourseMarks();
+    if (now.scene < 0 || now.scene != before.scene) return false;
+    gone.scene = now.scene;
+    gone.course = before.course & ~now.course;
+    bool any = gone.course != 0;
+    gone.rooms = now.rooms;
+    for (int i = 0; i < now.rooms; i++) {
+        gone.room[i] = now.room[i];
+        int was = -1;
+        for (int k = 0; k < before.rooms && was < 0; k++)
+            if (before.room[k] == now.room[i]) was = k;
+        if (was < 0) continue;
+        for (int j = 0; j < CheatCourseMarks::kWords; j++) {
+            gone.marks[i][j] = before.marks[was][j] & ~now.marks[i][j];
+            any |= gone.marks[i][j] != 0;
+        }
+    }
+    return any;
+}
+
+// Of those passing marks (another copy's, in this scene), what this game has (set) or
+// lacks (!set), and, with given, of what came from other copies; kept in out. False if
+// none.
+bool marks_here(const CheatCourseMarks &m, const CheatCourseMarks &mine, bool set, bool given, CheatCourseMarks &out) {
+    out = m;
+    const Given &g = g_given;
+    bool same_visit = g.scene == mine.scene && g.stage == mine.stage;
+    if (given && !same_visit) return false;
+    out.course &= (set ? mine.course : ~mine.course) & (given ? g.course : ~0u);
+    bool any = out.course != 0;
+    for (int i = 0; i < out.rooms; i++) {
+        int k = -1;
+        for (int q = 0; q < mine.rooms && k < 0; q++)
+            if (mine.room[q] == out.room[i]) k = q;
+        for (int j = 0; j < CheatCourseMarks::kWords; j++) {
+            uint32_t have = k >= 0 ? mine.marks[k][j] : 0;
+            out.marks[i][j] &= (set ? have : ~have) & (given ? g.rooms[out.room[i]][j] : ~0u);
+            any |= out.marks[i][j] != 0;
+        }
+    }
+    return any;
+}
+
 // Another copy's progress, from its session: join (its first message here, or a new
 // session) adds what it has and this copy lacks; after that, what it got since its last
-// message, and the items it lost then.
+// message, and the items it lost and the marks it cleared then.
 void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
     CheatState s;
     if (!cheats_read(s)) return;
@@ -447,50 +544,88 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
             what.push_back(std::to_string(hearts) + " corazones");
         }
     }
+    // marks it cleared (since its last message) that this copy got from another and has
+    // as they came: cleared here too (not told on screen: they were only for a while)
+    int cleared = 0;
+    Given &g = g_given;
     if (story) {
-        uint32_t now[32], add[32];
-        int n = 0;
+        uint32_t now[32], add[32], clear[32];
+        int n = 0, nc = 0;
         if (cheats_read_story(now)) {
             for (int i = 0; i < 32; i++) {
                 add[i] = (join ? r.story[i] : r.story[i] & ~peer.base.story[i]) & ~now[i];
+                clear[i] = join ? 0 : peer.base.story[i] & ~r.story[i] & g.story[i] & now[i];
+                g.story[i] = (g.story[i] | add[i]) & ~clear[i];
                 n += bits(add[i]);
+                nc += bits(clear[i]);
             }
             if (n) {
                 cheats_add_story(add);
                 what.push_back(n == 1 ? "avance de la historia (1 marca)"
                                       : "avance de la historia (" + std::to_string(n) + " marcas)");
             }
+            if (nc) cheats_clear_story(clear);
+            cleared += nc;
         }
     }
     if (world) {
-        CheatWorld now, add;
-        int n = 0;
+        CheatWorld now, add, clear;
+        int n = 0, nc = 0;
         if (cheats_read_world(now)) {
             for (int i = 0; i < CheatWorld::kCourses; i++) {
-                add.courses[i] = (join ? r.world.courses[i] : r.world.courses[i] & ~peer.base.world.courses[i]) &
-                                 ~now.courses[i];
+                uint32_t had = join ? 0 : peer.base.world.courses[i];
+                add.courses[i] = r.world.courses[i] & ~had & ~now.courses[i];
+                clear.courses[i] = join ? 0 : had & ~r.world.courses[i] & g.world.courses[i] & now.courses[i];
+                g.world.courses[i] = (g.world.courses[i] | add.courses[i]) & ~clear.courses[i];
                 n += bits(add.courses[i]);
+                nc += bits(clear.courses[i]);
             }
             for (int i = 0; i < CheatWorld::kRooms; i++)
                 for (int j = 0; j < 2; j++) {
                     uint32_t had = join ? 0 : peer.base.world.rooms[i][j];
                     add.rooms[i][j] = r.world.rooms[i][j] & ~had & ~now.rooms[i][j];
+                    clear.rooms[i][j] = had & ~r.world.rooms[i][j] & g.world.rooms[i][j] & now.rooms[i][j];
+                    g.world.rooms[i][j] = (g.world.rooms[i][j] | add.rooms[i][j]) & ~clear.rooms[i][j];
                     n += bits(add.rooms[i][j]);
+                    nc += bits(clear.rooms[i][j]);
                 }
             if (n) {
                 cheats_add_world(add);
                 what.push_back(n == 1 ? "cofres, puertas e interruptores (1 marca)"
                                       : "cofres, puertas e interruptores (" + std::to_string(n) + " marcas)");
             }
+            if (nc) cheats_clear_world(clear);
+            cleared += nc;
         }
         // what it did in the scene this copy is in too, since its last message
-        CheatCourseMarks mine, add_marks;
-        if (!join && cheats_read_course_marks(mine) && mine.scene == r.marks.scene &&
-            new_marks(r.marks, peer.base.marks, add_marks)) {
-            cheats_add_course_marks(add_marks);
-            what.push_back("algo en esta zona (un interruptor, una puerta...)");
+        CheatCourseMarks mine, did, add_marks, clear_marks;
+        if (!join && cheats_read_course_marks(mine) && mine.scene == r.marks.scene) {
+            if (g.scene != mine.scene || g.stage != mine.stage) {   // this copy's visit, as keep_own sees it
+                g.scene = mine.scene;
+                g.stage = mine.stage;
+                g.course = 0;
+                memset(g.rooms, 0, sizeof g.rooms);
+            }
+            if (gone_marks(r.marks, peer.base.marks, did) && marks_here(did, mine, true, true, clear_marks)) {
+                cheats_clear_course_marks(clear_marks);
+                g.course &= ~clear_marks.course;
+                for (int i = 0; i < clear_marks.rooms; i++)
+                    for (int j = 0; j < CheatCourseMarks::kWords; j++) {
+                        g.rooms[clear_marks.room[i]][j] &= ~clear_marks.marks[i][j];
+                        cleared += bits(clear_marks.marks[i][j]);
+                    }
+                cleared += bits(clear_marks.course);
+            }
+            if (new_marks(r.marks, peer.base.marks, did) && marks_here(did, mine, false, false, add_marks)) {
+                cheats_add_course_marks(add_marks);
+                g.course |= add_marks.course;
+                for (int i = 0; i < add_marks.rooms; i++)
+                    for (int j = 0; j < CheatCourseMarks::kWords; j++) g.rooms[add_marks.room[i]][j] |= add_marks.marks[i][j];
+                what.push_back("algo en esta zona (un interruptor, una puerta...)");
+            }
         }
     }
+    if (cleared) log_line(peer.name + ": " + std::to_string(cleared) + (cleared == 1 ? " marca que su juego ha quitado, quitada aquí también" : " marcas que su juego ha quitado, quitadas aquí también"));
     if (what.empty()) return;
     std::string text;
     for (const std::string &w : what) text += (text.empty() ? "" : ", ") + w;
@@ -603,6 +738,7 @@ void netsync_frame(bool game_runs) {
     if (in_game && !g_in_game) {
         g_session = random32();
         g_game_ns = now;
+        g_given = Given();   // what the file has is this copy's own
     }
     if (in_game != g_in_game || c.lan_story != g_story_shared || c.lan_world != g_world_shared)
         for (Peer &p : g_peers) p.have_base = false;
@@ -614,6 +750,7 @@ void netsync_frame(bool game_runs) {
 
     receive(ready, game_runs);
     if (ready) read_progress(mine);
+    if (in_game) keep_own(mine);   // what goes out: this game's own
     // once a second, and as soon as the progress changes (a quarter of a second apart)
     bool changed = ready != g_sent_in_game || (ready && !(mine == g_sent));
     if (now - g_sent_ns >= kSecond || (changed && now - g_sent_ns >= kSecond / 4)) {

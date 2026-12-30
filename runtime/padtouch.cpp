@@ -38,8 +38,14 @@
 //   0x027e0994  current game mode manager; its vtable is 0x020d7c18 in adventure mode
 //   0x027e0210  NNS G3D projection matrix (MtxFx44)   0x027e0254  camera matrix (MtxFx43)
 //   0x027e05cc  Link's position (VecFx32, feet)       0x027e05fc  where he faces (s16)
-//   0x027e057c  non-zero while the game has taken Link from the player (talking,
-//               walking up to someone, doors, cutscenes, the train): then the buttons are buttons
+//   0x027e0478  the player on land (UnkStruct_027e0ce0_40; on the train its memory holds
+//               the train's instead): +0x104 (0x027e057c) its flags (u16): bit 2 the game
+//               has taken Link this frame (talking, walking up to someone, doors, cutscenes),
+//               10 he may not move this frame (just after that, or while Zelda is steered,
+//               bit 5), 8 and 9 an item is out (R held, or readied from its icon: the stylus
+//               uses it, Link stands). Then the buttons are buttons. The other bits do not
+//               stop him: 0, 1 and 3 follow touches, 4 Zelda is with him (the Tower of
+//               Spirits), 6 and 7 her too
 //   0x027e0ce4  actor manager: {Actor **begin, ?, Actor **end}; an actor has its
 //               position (VecFx32) at +4, 0x1f at +0x44 if it is a person, its flags at
 //               +0x58 (bit 0 alive, 1 visible) and its profile (type) at +0x90
@@ -48,7 +54,8 @@
 //               profiles of Keese, Spinuts, ChuChus, Like Likes, ghosts, spiders... set
 //               it, soldiers and Zelda don't (an old man does, but he is a person)
 //   0x027e0ce0  the player's data; +0x2c the inventory, its item flags at +8 (bit 21:
-//               the Esgrimidorium of the great spin attack)
+//               the Esgrimidorium of the great spin attack); +0x40 0x027e0478 while
+//               the player is on land (null on the train and in cutscene scenes)
 //   0x027e09a0  the course table ({entry **}); 0x027e09a4 the current course ({id}):
 //               entries[id]+0x10 is its type and 0x020b21c4[type] its kind, 0x1e for the
 //               train's courses (0x1d on land)
@@ -76,7 +83,9 @@ constexpr uint32_t kProjMtx = 0x027e0210;
 constexpr uint32_t kCameraMtx = 0x027e0254;
 constexpr uint32_t kLinkPos = 0x027e05cc;
 constexpr uint32_t kLinkAngle = 0x027e05fc;
-constexpr uint32_t kLinkLocked = 0x027e057c;
+constexpr uint32_t kLandPlayer = 0x027e0478;
+constexpr uint32_t kLandFlags = kLandPlayer + 0x104;
+constexpr uint16_t kLinkTaken = 1 << 2 | 1 << 5 | 1 << 8 | 1 << 9 | 1 << 10;
 constexpr uint32_t kActorMgr = 0x027e0ce4;
 constexpr uint32_t kKindPerson = 0x1f;
 constexpr uint32_t kProfileDerived1Part = 0x02097944;
@@ -140,7 +149,9 @@ bool read_view(Machine &m, View &v) {
     uint32_t mgr = rd32(kGameModeMgr);
     if ((mgr >> 24) != 0x02 || rd32(mgr) != kAdventureVtable) return false;
     if (m.PowerControl9 & (1 << 15)) return false;   // the 3D is on the top screen (e.g. the map below)
-    if (rd32(kLinkLocked) != 0) return false;        // talking, a cutscene...
+    uint32_t player = rd32(kPlayerData);
+    if (!in_ram(player) || rd32(player + 0x40) != kLandPlayer) return false;   // the train...
+    if (rd16(kLandFlags) & kLinkTaken) return false;   // talking, a cutscene, an item out...
     for (int i = 0; i < 16; i++) v.P[i] = (int32_t)rd32(kProjMtx + 4 * i);
     for (int i = 0; i < 12; i++) v.C[i] = (int32_t)rd32(kCameraMtx + 4 * i);
     v.pos[0] = (int32_t)rd32(kLinkPos);

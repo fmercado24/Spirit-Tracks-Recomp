@@ -35,7 +35,8 @@ al enemigo más cercano (Link salta hacia él, como al tocarlo en la DS) o, si n
 hay ninguno, da un tajo hacia donde mira; mantenlo y suéltalo para el ataque
 giratorio, y con el Esgrimidorium, mantenido casi un segundo, sale el gran ataque
 circular. "Voltereta" es el doble toque. En el tren los botones conducen (ver EL
-TREN). En los menús, diálogos y escenas, esos botones son A, B e Y de la DS y el
+TREN). En los menús, diálogos y escenas, y mientras Link tiene un objeto
+preparado ("Guardar" arriba a la derecha), esos botones son A, B e Y de la DS y el
 stick hace de cruceta. Lo que no tiene botón (usar algunos objetos, elegir una
 respuesta, dibujar en el mapa, la flauta) se hace con el ratón o con el puntero
 del stick derecho.
@@ -212,10 +213,12 @@ pantalla, moviéndose como se mueve él (cooperativo).
   3. Cada uno carga su partida. En F1 > Red local se ve al otro y lo recibido;
      al recibir algo sale un aviso en pantalla.
 Conviene saber:
-- Lo que tiene uno y el otro no, le llega al otro (y al revés). Nunca se quita
-  nada, salvo un objeto que el otro pierde mientras juega (al cambiarlo por uno
-  mejor, o con los trucos). Cargar una partida más antigua no le quita nada a
-  nadie.
+- Lo que tiene uno y el otro no, le llega al otro (y al revés). No se quita
+  nada, salvo lo que el otro quita en su juego mientras jugáis: un objeto que
+  pierde (al cambiarlo por uno mejor, o con los trucos) y las marcas que su juego
+  pone solo un rato (un pasajero a bordo, lo que hace una escena), que si te
+  llegaron de él se van también del tuyo. Cargar una partida más antigua no le
+  quita nada a nadie.
 - Lo recibido se queda al guardar dentro del juego, como lo que consigues tú.
 - La historia: si vais por partes distintas, el que va por detrás se encontrará
   cosas ya hechas y alguna escena puede saltarse. Antes de probarlo, haz una
@@ -234,6 +237,8 @@ Conviene saber:
 - No se comparten las rupias, la munición ni las pociones.
 - Si no os encontráis, escribid la IP del otro PC en "IP del otro PC" (la da
   'ipconfig' en el Símbolo del sistema: Dirección IPv4). Usa el puerto UDP 47820.
+- Usad los dos la misma versión del programa: la 0.3.0 no se entiende con la
+  0.2.0 ni con las anteriores.
 
 
 VELOCIDAD DEL JUEGO Y F1 > JUEGO
@@ -339,7 +344,8 @@ La primera vez pregunta dónde está la ROM, como aquí. La configuración y la
 partida de cada PC son suyas. Los archivos sl.*.dll, nvngx_dlssg.dll y
 NvLowLatencyVk.dll son opcionales: solo sirven para DLSS Frame Generation (RTX 40
 o 50) y Reflex. Con una RTX 2060, por ejemplo, el juego va igual sin ellos.
-Para avanzar juntos por la red local, usad los dos la misma versión del programa.
+Para avanzar juntos por la red local, usad los dos la misma versión del programa
+(la 0.3.0 no se entiende con la 0.2.0).
 
 
 PORTÁTILES CON NVIDIA (OPTIMUS)
