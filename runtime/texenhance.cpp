@@ -48,6 +48,58 @@ inline uint32_t from_argb8(uint32_t p, bool cutout) {
     return from_rgba((p >> 16) & 0xFF, (p >> 8) & 0xFF, p & 0xFF, p >> 24, cutout);
 }
 
+// What xBRZ sees past an edge of a texture (it looks two texels around each one): the
+// texture again (it tiles), its mirror image (the DS's flip), or the edge texels repeated.
+enum class Edge { Clamp, Tile, Mirror };
+
+// Index of texel i, which may be outside 0..n-1, with the edges extended that way
+inline int edge_index(int i, int n, Edge e) {
+    if (e == Edge::Tile) return (i % n + n) % n;
+    if (e == Edge::Mirror) {
+        int m = (i % (2 * n) + 2 * n) % (2 * n);
+        return m < n ? m : 2 * n - 1 - m;
+    }
+    return std::clamp(i, 0, n - 1);
+}
+
+// How different two texels look: alpha weighs most, and the colour of two transparent
+// texels doesn't count
+inline int texel_diff(uint32_t p, uint32_t q) {
+    int ap = (p >> 24) & 0x1F, aq = (q >> 24) & 0x1F;
+    if (ap == 0 && aq == 0) return 0;
+    int d = 4 * std::abs(ap - aq);
+    for (int sh = 0; sh < 24; sh += 8) d += std::abs((int)((p >> sh) & 0x3F) - (int)((q >> sh) & 0x3F));
+    return d;
+}
+
+// Whether a texture set to repeat really tiles along one axis: its last column (row)
+// leads into its first about as smoothly as neighbouring columns (rows) inside it do.
+// Many don't: a big picture cut into textures (the paths' cobblestones), or a sprite the
+// game never repeats (the boulders). Tiling those brings the far edge in as a seam.
+// Measured in Aldobá: textures that tile cross their edge at 0-1.5 times the usual
+// difference between neighbours, cut ones mostly at 2.3-40 (the boulders, 6).
+bool tiles(const uint32_t *in, int w, int h, bool along_x) {
+    int n = along_x ? w : h, lines = along_x ? h : w;
+    if (n < 4) return true;
+    auto at = [&](int i, int j) { return along_x ? in[(size_t)j * w + i] : in[(size_t)i * w + j]; };
+    double inner = 0, cross = 0;
+    for (int j = 0; j < lines; j++) {
+        for (int i = 0; i + 1 < n; i++) inner += texel_diff(at(i, j), at(i + 1, j));
+        cross += texel_diff(at(n - 1, j), at(0, j));
+    }
+    inner /= (double)(n - 1) * lines;
+    cross /= lines;
+    return cross <= inner * 2.0 + 2.0;
+}
+
+// bits 16-19 of TEXIMAGE_PARAM: repeat S, repeat T, flip S, flip T
+Edge edge_mode(const uint32_t *in, int w, int h, uint32_t wrap, bool along_x) {
+    bool repeat = (wrap >> (along_x ? 0 : 1)) & 1, flip = (wrap >> (along_x ? 2 : 3)) & 1;
+    if (!repeat) return Edge::Clamp;
+    if (flip) return Edge::Mirror;
+    return tiles(in, w, h, along_x) ? Edge::Tile : Edge::Clamp;
+}
+
 // Worker threads for xBRZ. A texture is scaled in bands of rows at the same time on
 // these and on the calling thread, so a new area with many textures doesn't stall a frame.
 class Workers {
@@ -213,8 +265,8 @@ public:
         return s;
     }
 
-    bool Enhance(const melonDS::u32 *in, melonDS::u32 w, melonDS::u32 h, melonDS::u32 fmt, melonDS::u32 s,
-                 melonDS::u32 *out) override {
+    bool Enhance(const melonDS::u32 *in, melonDS::u32 w, melonDS::u32 h, melonDS::u32 fmt, melonDS::u32 wrap,
+                 melonDS::u32 s, melonDS::u32 *out) override {
         (void)fmt;
         if (s <= 1 && !packs && !dump) return false;
         uint64_t t0 = SDL_GetTicksNS();
@@ -238,12 +290,13 @@ public:
             }
         }
         if (!done && s > 1) {
-            uint64_t key = hash * 0x9E3779B97F4A7C15ull + s;
+            Edge ex = edge_mode(in, (int)w, (int)h, wrap, true), ey = edge_mode(in, (int)w, (int)h, wrap, false);
+            uint64_t key = hash * 0x9E3779B97F4A7C15ull + s + (uint64_t)((int)ex * 3 + (int)ey) * 16;
             auto c = cache.find(key);
             if (c != cache.end()) {
                 memcpy(out, c->second.data(), c->second.size() * 4);
             } else {
-                upscale(in, w, h, s, out, cutout);
+                upscale(in, w, h, s, out, cutout, ex, ey);
                 remember(key, out, n * s * s);
             }
             stats.enhanced++;
@@ -285,17 +338,18 @@ private:
         cache_bytes += bytes;
     }
 
-    // xBRZ looks two texels around each one; most DS textures tile, so the border is
-    // taken from the opposite edge and tiled surfaces stay seamless.
-    void upscale(const uint32_t *in, uint32_t w, uint32_t h, uint32_t s, uint32_t *out, bool cutout) {
+    // xBRZ looks two texels around each one: a border of that width is added the way the
+    // texture continues on screen (edge_mode), so tiled surfaces stay seamless and the
+    // edges of the rest don't take colour from the far side.
+    void upscale(const uint32_t *in, uint32_t w, uint32_t h, uint32_t s, uint32_t *out, bool cutout, Edge ex, Edge ey) {
         const int P = 2;
         int pw = (int)w + 2 * P, ph = (int)h + 2 * P;
         src.resize((size_t)pw * ph);
         dst.resize((size_t)pw * ph * s * s);
         for (int y = 0; y < ph; y++) {
-            int sy = ((y - P) % (int)h + (int)h) % (int)h;
+            int sy = edge_index(y - P, (int)h, ey);
             for (int x = 0; x < pw; x++) {
-                int sx = ((x - P) % (int)w + (int)w) % (int)w;
+                int sx = edge_index(x - P, (int)w, ex);
                 src[(size_t)y * pw + x] = to_argb8(in[(size_t)sy * w + sx]);
             }
         }

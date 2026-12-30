@@ -1,7 +1,14 @@
 Changes to melonDS 1.1 for the Spirit Tracks PC port (tools/fetch_deps.sh applies them):
 - GPU3D_Texcache: a hook (TexcacheEnhancer) that upscales or replaces textures as they
-  are decoded; runtime/texenhance.cpp implements it (xBRZ, texture packs, dumping)
-- GPU3D_Compute: optional bilinear texture filtering in the compute renderer (TexFilter)
+  are decoded; runtime/texenhance.cpp implements it (xBRZ, texture packs, dumping). With
+  it a texture's repeat/flip bits are part of its cache key and go to the hook, which
+  extends the texture past its edges the way it repeats on screen
+- GPU3D_Compute: optional bilinear texture filtering in the compute renderer (TexFilter),
+  its four texels taken inside the texture (repeated or mirrored the DS's way), so it
+  adds no seams along polygon edges
+- GPU3D_OpenGL, GPU3D_OpenGL_shaders: the DS's 'equal' depth test, with its margin, for
+  the polygons laid on the floor (round shadows, light) in the classic OpenGL renderer:
+  in the fragment shader against a copy of the depth buffer, instead of GL_LEQUAL
 - GPU3D_TexcacheOpenGL: optional texture uploads through a pixel buffer object; the
   frontend turns it on for Mesa's D3D12 driver (WSL), which sometimes deadlocks on a
   mutex of its own when uploading from client memory
@@ -207,7 +214,7 @@ index 08c2208c..eb16bf97 100644
      void Run() noexcept;
      void CheckFIFOIRQ() noexcept;
 diff --git a/src/GPU3D_Compute.cpp b/src/GPU3D_Compute.cpp
-index 7af6e2b7..6655e745 100644
+index 7af6e2b7..492c1470 100644
 --- a/src/GPU3D_Compute.cpp
 +++ b/src/GPU3D_Compute.cpp
 @@ -19,6 +19,7 @@
@@ -270,7 +277,15 @@ index 7af6e2b7..6655e745 100644
  
      // eh those are pretty bad guesses
      // though real hw shouldn't be eable to render all 2048 polygons on every line either
-@@ -618,10 +633,24 @@ struct Variant
+@@ -597,6 +612,7 @@ struct Variant
+     GLuint Texture, Sampler;
+     u16 Width, Height;
+     u8 BlendMode;
++    u8 Wrap; // TEXIMAGE_PARAM bits 16-19, for the filtered sampling (the sampler has them too)
+ 
+     bool operator==(const Variant& other)
+     {
+@@ -618,10 +634,24 @@ struct Variant
      => 20 Shader + 1x Shadow Mask
  */
  
@@ -296,7 +311,7 @@ index 7af6e2b7..6655e745 100644
      {
          return;
      }
-@@ -646,9 +675,9 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -646,9 +676,9 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
  
      bool enableTextureMaps = gpu.GPU3D.RenderDispCnt & (1<<0);
  
@@ -308,7 +323,7 @@ index 7af6e2b7..6655e745 100644
  
          u32 nverts = polygon->NumVertices;
          u32 vtop = polygon->VTop, vbot = polygon->VBottom;
-@@ -664,7 +693,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -664,7 +694,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
          {
              // if the whole texture attribute matches
              // the texture layer will also match
@@ -317,7 +332,23 @@ index 7af6e2b7..6655e745 100644
              foundVariant = prevPolygon->TexParam == polygon->TexParam
                  && prevPolygon->TexPalette == polygon->TexPalette
                  && (prevPolygon->Attr & 0x30) == (polygon->Attr & 0x30)
-@@ -874,7 +903,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -677,6 +707,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+             variant.BlendMode = polygon->IsShadowMask ? 4 : ((polygon->Attr >> 4) & 0x3);
+             variant.Texture = 0;
+             variant.Sampler = 0;
++            variant.Wrap = 0;
+             u32* textureLastVariant = nullptr;
+             // we always need to look up the texture to get the layer of the array texture
+             if (enableTextureMaps && (polygon->TexParam >> 26) & 0x7)
+@@ -687,6 +718,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+                 bool mirrorS = (polygon->TexParam >> 18) & 1;
+                 bool mirrorT = (polygon->TexParam >> 19) & 1;
+                 variant.Sampler = Samplers[(wrapS ? (mirrorS ? 2 : 1) : 0) + (wrapT ? (mirrorT ? 2 : 1) : 0) * 3];
++                variant.Wrap = (polygon->TexParam >> 16) & 0xF;
+ 
+                 if (*textureLastVariant < numVariants && variants[*textureLastVariant] == variant)
+                 {
+@@ -874,7 +906,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
          glBufferSubData(GL_TEXTURE_BUFFER, 0, numSetupIndices*4*2, YSpanIndices.data());
  
          glBindBuffer(GL_SHADER_STORAGE_BUFFER, RenderPolygonMemory);
@@ -326,7 +357,7 @@ index 7af6e2b7..6655e745 100644
          // we haven't accessed image data yet, so we don't need to invalidate anything
      }
  
-@@ -892,7 +921,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -892,7 +924,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
  
      MetaUniform meta;
      meta.DispCnt = gpu.GPU3D.RenderDispCnt;
@@ -335,7 +366,7 @@ index 7af6e2b7..6655e745 100644
      meta.NumVariants = numVariants;
      meta.AlphaRef = gpu.GPU3D.RenderAlphaRef;
      {
-@@ -952,7 +981,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -952,7 +984,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
      bool wbuffer = false;
      if (numYSpans > 0)
      {
@@ -344,7 +375,7 @@ index 7af6e2b7..6655e745 100644
  
          glUseProgram(ShaderClearIndirectWorkCount);
          glDispatchCompute((numVariants+31)/32, 1, 1);
-@@ -965,7 +994,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -965,7 +997,7 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
  
          // bin polygons
          glUseProgram(ShaderBinCombined);
@@ -353,7 +384,16 @@ index 7af6e2b7..6655e745 100644
          glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
  
          // calculate list offsets
-@@ -1053,8 +1082,8 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+@@ -1041,6 +1073,8 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
+ 
+                 glUniform1ui(UniformIdxCurVariant, i);
+                 glUniform2f(UniformIdxTextureSize, 1.f / variants[i].Width, 1.f / variants[i].Height);
++                if (TextureFiltering && variants[i].Texture != 0)
++                    glUniform1ui(UniformIdxWrapMode, variants[i].Wrap);
+                 glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, BinResultMemory);
+                 glDispatchComputeIndirect(offsetof(BinResultHeader, VariantWorkCount) + i*4*4);
+             }
+@@ -1053,8 +1087,8 @@ void ComputeRenderer::RenderFrame(GPU& gpu)
      glDispatchCompute(ScreenWidth/TileSize, ScreenHeight/TileSize, 1);
      glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
  
@@ -364,7 +404,7 @@ index 7af6e2b7..6655e745 100644
      u32 finalPassShader = 0;
      if (gpu.GPU3D.RenderDispCnt & (1<<4))
          finalPassShader |= 0x4;
-@@ -1127,10 +1156,13 @@ u32* ComputeRenderer::GetLine(int line)
+@@ -1127,10 +1161,13 @@ u32* ComputeRenderer::GetLine(int line)
  
      if (line == 0)
      {
@@ -379,7 +419,7 @@ index 7af6e2b7..6655e745 100644
  
      return &FramebufferCPU[stride * line];
 diff --git a/src/GPU3D_Compute.h b/src/GPU3D_Compute.h
-index 0dcaeb3f..2e6ebf4d 100644
+index 0dcaeb3f..455efd8b 100644
 --- a/src/GPU3D_Compute.h
 +++ b/src/GPU3D_Compute.h
 @@ -43,12 +43,18 @@ public:
@@ -402,7 +442,15 @@ index 0dcaeb3f..2e6ebf4d 100644
      u32* GetLine(int line) override;
  
      void SetupAccelFrame() override;
-@@ -216,6 +222,9 @@ private:
+@@ -178,6 +184,7 @@ private:
+ 
+     static constexpr int UniformIdxCurVariant = 0;
+     static constexpr int UniformIdxTextureSize = 1;
++    static constexpr int UniformIdxWrapMode = 2; // only with texture filtering
+ 
+     static constexpr int MaxFullscreenLayers = 16;
+ 
+@@ -216,6 +223,9 @@ private:
  
      GLuint Framebuffer = 0;
      GLuint LowResFramebuffer;
@@ -412,7 +460,7 @@ index 0dcaeb3f..2e6ebf4d 100644
      GLuint PixelBuffer;
  
      u32 FramebufferCPU[256*192];
-@@ -225,6 +234,7 @@ private:
+@@ -225,6 +235,7 @@ private:
      int ScaleFactor = -1;
      int MaxWorkTiles;
      bool HiresCoordinates;
@@ -421,26 +469,50 @@ index 0dcaeb3f..2e6ebf4d 100644
      GLCompositor CurGLCompositor;
  
 diff --git a/src/GPU3D_Compute_shaders.h b/src/GPU3D_Compute_shaders.h
-index dab28a6e..56e814b8 100644
+index dab28a6e..89ef8c98 100644
 --- a/src/GPU3D_Compute_shaders.h
 +++ b/src/GPU3D_Compute_shaders.h
-@@ -1065,6 +1065,32 @@ layout (binding = 0) uniform usampler2DArray CurrentTexture;
+@@ -1065,6 +1065,56 @@ layout (binding = 0) uniform usampler2DArray CurrentTexture;
  layout (location = 0) uniform uint CurVariant;
  layout (location = 1) uniform vec2 InvTextureSize;
  
 +#ifdef TexFilter
++layout (location = 2) uniform uint WrapMode; // TEXIMAGE_PARAM bits 16-19: repeat S, repeat T, flip S, flip T
++
++// A texture coordinate (0..1: the texture once) brought into the texture the way the DS
++// repeats it, mirrors it or clamps it
++float FoldCoord(float c, bool repeat, bool flip)
++{
++    if (!repeat) return clamp(c, 0.0, 1.0);
++    if (!flip) return fract(c);
++    float m = mod(c, 2.0);
++    return m < 1.0 ? m : 2.0 - m;
++}
++
 +// Bilinear filtering for the integer texture: weights from the texel grid of the
 +// stored (possibly upscaled) texture. Colour is weighted by alpha so transparent
 +// texels don't darken edges, and cut-out textures (alpha only 0 or 31) stay cut-outs.
++// The four texels are taken inside the texture: near an edge the filter doesn't reach
++// round to the far side, which on the many textures that don't tile (a bigger picture
++// cut into pieces, sprites) shows as a seam along the polygon's edge.
 +uvec4 SampleFiltered(vec3 p)
 +{
-+    vec2 size = vec2(textureSize(CurrentTexture, 0).xy);
-+    vec2 f = fract(p.xy * size - 0.5);
-+    vec4 r = vec4(textureGather(CurrentTexture, p, 0));
-+    vec4 g = vec4(textureGather(CurrentTexture, p, 1));
-+    vec4 b = vec4(textureGather(CurrentTexture, p, 2));
-+    vec4 a = vec4(textureGather(CurrentTexture, p, 3));
-+    // gather order: (0,1) (1,1) (1,0) (0,0)
++    ivec2 isize = textureSize(CurrentTexture, 0).xy;
++    vec2 q = vec2(FoldCoord(p.x, (WrapMode & 1U) != 0U, (WrapMode & 4U) != 0U),
++                  FoldCoord(p.y, (WrapMode & 2U) != 0U, (WrapMode & 8U) != 0U)) * vec2(isize) - 0.5;
++    ivec2 i0 = ivec2(floor(q));
++    vec2 f = q - vec2(i0);
++    ivec2 lo = clamp(i0, ivec2(0), isize - 1), hi = clamp(i0 + 1, ivec2(0), isize - 1);
++    int layer = int(p.z);
++    uvec4 t00 = texelFetch(CurrentTexture, ivec3(lo.x, lo.y, layer), 0);
++    uvec4 t10 = texelFetch(CurrentTexture, ivec3(hi.x, lo.y, layer), 0);
++    uvec4 t01 = texelFetch(CurrentTexture, ivec3(lo.x, hi.y, layer), 0);
++    uvec4 t11 = texelFetch(CurrentTexture, ivec3(hi.x, hi.y, layer), 0);
++    // in textureGather's order: (0,1) (1,1) (1,0) (0,0)
++    vec4 r = vec4(t01.r, t11.r, t10.r, t00.r);
++    vec4 g = vec4(t01.g, t11.g, t10.g, t00.g);
++    vec4 b = vec4(t01.b, t11.b, t10.b, t00.b);
++    vec4 a = vec4(t01.a, t11.a, t10.a, t00.a);
 +    vec4 w = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
 +    vec4 wa = w * a;
 +    float sa = dot(wa, vec4(1.0));
@@ -457,7 +529,7 @@ index dab28a6e..56e814b8 100644
  void main()
  {
      uvec2 workDesc = WorkDescs[WorkDescsSortedStart + SortedWorkOffset[CurVariant] + gl_WorkGroupID.z];
-@@ -1192,7 +1218,11 @@ void main()
+@@ -1192,7 +1242,11 @@ void main()
  #ifdef UseTexture
              vec2 uvf = vec2(ivec2(u, v)) * vec2(1.0 / 16.0) * InvTextureSize;
  
@@ -470,7 +542,7 @@ index dab28a6e..56e814b8 100644
              if (texcolor.a == 31)
              {
 diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
-index 706c75e2..9fb6898f 100644
+index 706c75e2..da0ac87a 100644
 --- a/src/GPU3D_OpenGL.cpp
 +++ b/src/GPU3D_OpenGL.cpp
 @@ -19,6 +19,7 @@
@@ -481,7 +553,159 @@ index 706c75e2..9fb6898f 100644
  #include <stdio.h>
  #include <string.h>
  #include "NDS.h"
-@@ -1320,10 +1321,13 @@ u32* GLRenderer::GetLine(int line)
+@@ -63,6 +64,8 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
+     glUniform1i(uni_id, 0);
+     uni_id = glGetUniformLocation(prog, "TexPalMem");
+     glUniform1i(uni_id, 1);
++    uni_id = glGetUniformLocation(prog, "DepthCopy");
++    glUniform1i(uni_id, 2);
+ 
+     RenderShader[flags] = prog;
+ 
+@@ -234,6 +237,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+ 
+     glGenFramebuffers(1, &result->MainFramebuffer);
+     glGenFramebuffers(1, &result->DownscaleFramebuffer);
++    glGenFramebuffers(1, &result->DepthCopyFramebuffer);
+ 
+     // color buffers
+     glGenTextures(1, &result->ColorBufferTex);
+@@ -243,6 +247,10 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+     glGenTextures(1, &result->DepthBufferTex);
+     SetupDefaultTexParams(result->DepthBufferTex);
+ 
++    // copy of the depth buffer for the 'equal' depth test (SetDepthTest)
++    glGenTextures(1, &result->DepthCopyTex);
++    SetupDefaultTexParams(result->DepthCopyTex);
++
+     // attribute buffer
+     // R: opaque polyID (for edgemarking)
+     // G: edge flag
+@@ -292,8 +300,10 @@ GLRenderer::~GLRenderer()
+ 
+     glDeleteFramebuffers(1, &MainFramebuffer);
+     glDeleteFramebuffers(1, &DownscaleFramebuffer);
++    glDeleteFramebuffers(1, &DepthCopyFramebuffer);
+     glDeleteTextures(1, &ColorBufferTex);
+     glDeleteTextures(1, &DepthBufferTex);
++    glDeleteTextures(1, &DepthCopyTex);
+     glDeleteTextures(1, &AttrBufferTex);
+     glDeleteTextures(1, &DownScaleBufferTex);
+ 
+@@ -345,6 +355,8 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+ 
+     glBindTexture(GL_TEXTURE_2D, DepthBufferTex);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
++    glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+     glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+ 
+@@ -353,6 +365,11 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+ 
+     GLenum fbassign[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+ 
++    glBindFramebuffer(GL_FRAMEBUFFER, DepthCopyFramebuffer);
++    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, DepthCopyTex, 0);
++    glDrawBuffer(GL_NONE);
++    glReadBuffer(GL_NONE);
++
+     glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
+     glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, ColorBufferTex, 0);
+     glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, DepthBufferTex, 0);
+@@ -749,8 +766,44 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
+     return numpolys;
+ }
+ 
++// The DS's 'equal' depth test (polygon attribute bit 14) passes within a margin of the
++// depth buffer (0x200 with Z-buffering, 0xFF with W-buffering), which none of the GPU's
++// depth functions does. It is how games lay things on the floor (a character's round
++// shadow, light): GL_LEQUAL drew them wherever they were in front of what was there,
++// however far, and dropped them wherever they were the least bit behind it, so a shadow
++// came and went with the floor's depth a hair nearer or farther. For these polygons the
++// GPU's test is off and the fragment shader compares with a copy of the depth buffer as
++// it was before them (FailsEqualDepthTest, DepthCopyTex).
++void GLRenderer::SetDepthTest(u32 polyattr)
++{
++    if (polyattr & (1<<14))
++    {
++        if (!DepthCopyValid)
++        {
++            glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DepthCopyFramebuffer);
++            glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
++            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
++            glActiveTexture(GL_TEXTURE2);
++            glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
++            glActiveTexture(GL_TEXTURE0);
++            DepthCopyValid = true;
++        }
++        glDepthFunc(GL_ALWAYS);
++    }
++    else
++    {
++        // what this polygon draws can change the depth buffer: copy it again for the next
++        // 'equal' one ('equal' polygons themselves only write depths within the margin)
++        DepthCopyValid = false;
++        glDepthFunc(GL_LESS);
++    }
++}
++
+ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+ {
++    DepthCopyValid = false;
+     u32 flags = 0;
+     if (gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
+ 
+@@ -758,10 +811,6 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+ 
+     GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+ 
+-    // TODO: proper 'equal' depth test!
+-    // (has margin of +-0x200 in Z-buffer mode, +-0xFF in W-buffer mode)
+-    // for now we're using GL_LEQUAL to make it work to some extent
+-
+     // pass 1: opaque pixels
+ 
+     UseRenderShader(flags);
+@@ -781,10 +830,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+         if (rp->PolyData->IsShadowMask) { i++; continue; }
+         if (rp->PolyData->Translucent) { i++; continue; }
+ 
+-        if (rp->PolyData->Attr & (1<<14))
+-            glDepthFunc(GL_LEQUAL);
+-        else
+-            glDepthFunc(GL_LESS);
++        SetDepthTest(rp->PolyData->Attr);
+ 
+         u32 polyattr = rp->PolyData->Attr;
+         u32 polyid = (polyattr >> 24) & 0x3F;
+@@ -873,10 +919,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+                     u32 polyattr = rp->PolyData->Attr;
+                     u32 polyid = (polyattr >> 24) & 0x3F;
+ 
+-                    if (polyattr & (1<<14))
+-                        glDepthFunc(GL_LEQUAL);
+-                    else
+-                        glDepthFunc(GL_LESS);
++                    SetDepthTest(polyattr);
+ 
+                     if (needopaque)
+                     {
+@@ -978,10 +1021,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+                 u32 polyattr = rp->PolyData->Attr;
+                 u32 polyid = (polyattr >> 24) & 0x3F;
+ 
+-                if (polyattr & (1<<14))
+-                    glDepthFunc(GL_LEQUAL);
+-                else
+-                    glDepthFunc(GL_LESS);
++                SetDepthTest(polyattr);
+ 
+                 if (needopaque)
+                 {
+@@ -1320,10 +1360,13 @@ u32* GLRenderer::GetLine(int line)
  
      if (line == 0)
      {
@@ -495,6 +719,89 @@ index 706c75e2..9fb6898f 100644
      }
  
      u64* ptr = (u64*)&Framebuffer[stride * line];
+diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+index b7805223..1f399b2b 100644
+--- a/src/GPU3D_OpenGL.h
++++ b/src/GPU3D_OpenGL.h
+@@ -85,6 +85,7 @@ private:
+     int RenderPolygonBatch(int i) const;
+     int RenderPolygonEdgeBatch(int i) const;
+     void RenderSceneChunk(const GPU3D& gpu3d, int y, int h);
++    void SetDepthTest(u32 polyattr);
+ 
+     enum
+     {
+@@ -159,6 +160,8 @@ private:
+     GLuint PixelbufferID {};
+ 
+     GLuint MainFramebuffer {}, DownscaleFramebuffer {};
++    GLuint DepthCopyTex {}, DepthCopyFramebuffer {};   // the depth buffer for the 'equal' depth test
++    bool DepthCopyValid = false;
+     u32 Framebuffer[256*192] {};
+ };
+ }
+diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+index ab9985ce..b1f4ab03 100644
+--- a/src/GPU3D_OpenGL_shaders.h
++++ b/src/GPU3D_OpenGL_shaders.h
+@@ -244,6 +244,7 @@ const char* kRenderFSCommon = R"(
+ 
+ uniform usampler2D TexMem;
+ uniform sampler2D TexPalMem;
++uniform sampler2D DepthCopy;
+ 
+ layout(std140) uniform uConfig
+ {
+@@ -646,6 +647,17 @@ vec4 FinalColor()
+ 
+     return col.bgra;
+ }
++
++// The DS's 'equal' depth test (polygon attribute bit 14): within 0x200 of the depth
++// buffer with Z-buffering, 0xFF with W-buffering. DepthCopy is the depth buffer as it
++// was before these polygons (GLRenderer::SetDepthTest); z is this fragment's depth.
++bool FailsEqualDepthTest(float z)
++{
++    if ((fPolygonAttr.x & (1<<14)) == 0) return false;
++    float dst = texelFetch(DepthCopy, ivec2(gl_FragCoord.xy), 0).r;
++    float margin = ((fPolygonAttr.x & (1<<9)) != 0) ? 255.0 : 512.0;
++    return abs(z - dst) * 16777216.0 > margin;
++}
+ )";
+ 
+ 
+@@ -699,6 +711,7 @@ const char* kRenderFS_ZO = R"(
+ 
+ void main()
+ {
++    if (FailsEqualDepthTest(gl_FragCoord.z)) discard;
+     vec4 col = FinalColor();
+     if (col.a < 30.5/31) discard;
+ 
+@@ -716,6 +729,7 @@ smooth in float fZ;
+ 
+ void main()
+ {
++    if (FailsEqualDepthTest(fZ)) discard;
+     vec4 col = FinalColor();
+     if (col.a < 30.5/31) discard;
+ 
+@@ -759,6 +773,7 @@ const char* kRenderFS_ZT = R"(
+ 
+ void main()
+ {
++    if (FailsEqualDepthTest(gl_FragCoord.z)) discard;
+     vec4 col = FinalColor();
+     if (col.a < 0.5/31) discard;
+     if (col.a >= 30.5/31) discard;
+@@ -775,6 +790,7 @@ smooth in float fZ;
+ 
+ void main()
+ {
++    if (FailsEqualDepthTest(fZ)) discard;
+     vec4 col = FinalColor();
+     if (col.a < 0.5/31) discard;
+     if (col.a >= 30.5/31) discard;
 diff --git a/src/GPU3D_Texcache.cpp b/src/GPU3D_Texcache.cpp
 index a6a40a04..7f18d28c 100644
 --- a/src/GPU3D_Texcache.cpp
@@ -509,7 +816,7 @@ index a6a40a04..7f18d28c 100644
  {
      u32 r0 = color0 & 0x001F;
 diff --git a/src/GPU3D_Texcache.h b/src/GPU3D_Texcache.h
-index f2cd6416..b4d41039 100644
+index f2cd6416..f1dd9bf2 100644
 --- a/src/GPU3D_Texcache.h
 +++ b/src/GPU3D_Texcache.h
 @@ -5,6 +5,7 @@
@@ -520,7 +827,7 @@ index f2cd6416..b4d41039 100644
  #include <unordered_map>
  #include <vector>
  
-@@ -40,6 +41,22 @@ void ConvertAXIYTexture(u32 width, u32 height, u32* output, u32 addr, u32 palAdd
+@@ -40,6 +41,24 @@ void ConvertAXIYTexture(u32 width, u32 height, u32* output, u32 addr, u32 palAdd
  template <int outputFmt, int colorBits>
  void ConvertNColorsTexture(u32 width, u32 height, u32* output, u32 addr, u32 palAddr, bool color0Transparent, GPU& gpu);
  
@@ -531,10 +838,12 @@ index f2cd6416..b4d41039 100644
 +    virtual ~TexcacheEnhancer() = default;
 +    // Integer scale (>= 1) for textures of this size. Must not change until Generation does.
 +    virtual u32 Scale(u32 width, u32 height) = 0;
-+    // in: width x height texels as decoded for the GPU (RGB6A5); fmt: DS texture format 1-7.
++    // in: width x height texels as decoded for the GPU (RGB6A5); fmt: DS texture format 1-7;
++    // wrap: how the polygons repeat it, bits 16-19 of TEXIMAGE_PARAM (bit 0/1 repeat S/T,
++    // bit 2/3 flip S/T): each way is a separate cache entry.
 +    // Writes (width*scale) x (height*scale) RGB6A5 texels to out and returns true, or
 +    // returns false to use the decoded texture as is (only allowed when scale == 1).
-+    virtual bool Enhance(const u32* in, u32 width, u32 height, u32 fmt, u32 scale, u32* out) = 0;
++    virtual bool Enhance(const u32* in, u32 width, u32 height, u32 fmt, u32 wrap, u32 scale, u32* out) = 0;
 +    // Bumped by the frontend when Scale() or Enhance() results change: the cache is rebuilt.
 +    u32 Generation = 0;
 +};
@@ -543,7 +852,7 @@ index f2cd6416..b4d41039 100644
  template <typename TexLoaderT, typename TexHandleT>
  class Texcache
  {
-@@ -94,6 +111,15 @@ public:
+@@ -94,6 +113,15 @@ public:
  
      bool Update(GPU& gpu)
      {
@@ -559,7 +868,7 @@ index f2cd6416..b4d41039 100644
          auto textureDirty = gpu.VRAMDirty_Texture.DeriveState(gpu.VRAMMap_Texture, gpu);
          auto texPalDirty = gpu.VRAMDirty_TexPal.DeriveState(gpu.VRAMMap_TexPal, gpu);
  
-@@ -140,7 +166,7 @@ public:
+@@ -140,13 +168,14 @@ public:
              return true;
          }
  
@@ -568,7 +877,16 @@ index f2cd6416..b4d41039 100644
      }
  
      void GetTexture(GPU& gpu, u32 texParam, u32 palBase, TexHandleT& textureHandle, u32& layer, u32*& helper)
-@@ -249,6 +275,30 @@ public:
+     {
+-        // remove sampling and texcoord gen params
+-        texParam &= ~0xC00F0000;
++        // remove sampling and texcoord gen params; with an enhancer the repeat/flip bits
++        // stay in the key, as it enhances a texture differently for each of them
++        texParam &= TexEnhancer ? ~0xC0000000 : ~0xC00F0000;
+ 
+         u32 fmt = (texParam >> 26) & 0x7;
+         u64 key = texParam;
+@@ -249,6 +278,30 @@ public:
              entry.TexPalHash = MaskedHash(gpu.VRAMFlat_TexPal, sizeof(gpu.VRAMFlat_TexPal),
                  entry.TexPalStart, entry.TexPalSize);
  
@@ -581,7 +899,7 @@ index f2cd6416..b4d41039 100644
 +            scale = std::max<u32>(1, TexEnhancer->Scale(width, height));
 +            if (ScaledBuffer.size() < (size_t)width*height*scale*scale)
 +                ScaledBuffer.resize((size_t)width*height*scale*scale);
-+            if (TexEnhancer->Enhance(DecodingBuffer, width, height, fmt, scale, ScaledBuffer.data()))
++            if (TexEnhancer->Enhance(DecodingBuffer, width, height, fmt, (texParam >> 16) & 0xF, scale, ScaledBuffer.data()))
 +            {
 +                uploadData = ScaledBuffer.data();
 +            }
@@ -599,7 +917,7 @@ index f2cd6416..b4d41039 100644
          auto& texArrays = TexArrays[widthLog2][heightLog2];
          auto& freeTextures = FreeTextures[widthLog2][heightLog2];
  
-@@ -257,11 +307,11 @@ public:
+@@ -257,11 +310,11 @@ public:
              texArrays.resize(texArrays.size()+1);
              TexHandleT& array = texArrays[texArrays.size()-1];
  
@@ -613,7 +931,7 @@ index f2cd6416..b4d41039 100644
  
              for (u32 i = 0; i < layers; i++)
              {
-@@ -274,7 +324,7 @@ public:
+@@ -274,7 +327,7 @@ public:
  
          entry.Texture = storagePlace;
  
@@ -622,7 +940,7 @@ index f2cd6416..b4d41039 100644
          //printf("using storage place %d %d | %d %d (%d)\n", width, height, storagePlace.TexArrayIdx, storagePlace.LayerIdx, array.ImageDescriptor);
  
          textureHandle = storagePlace.TextureID;
-@@ -323,6 +373,8 @@ private:
+@@ -323,6 +376,8 @@ private:
      std::vector<TexHandleT> TexArrays[8][8];
  
      u32 DecodingBuffer[1024*1024];
