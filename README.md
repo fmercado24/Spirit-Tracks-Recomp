@@ -21,6 +21,10 @@ Proyecto de aficionados, no oficial: no está afiliado a Nintendo ni cuenta con 
    ROM europea (ver *ROM compatible*). La partida se guarda a su lado.
 3. F1 abre el menú (gráficos, controles, red local...). El resto está en `LEEME.txt`.
 
+El juego sale en inglés, francés, alemán, italiano o español: de serie, el idioma del
+ordenador (o inglés), y se cambia en F1 > Sistema o en los ajustes de RecompLauncher. El
+menú F1 del port está en español.
+
 La versión de Linux funciona en cualquier Linux de 64 bits con glibc 2.35 o más nueva
 (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5...), con X11 o Wayland. Por ahora solo
 está probada en Ubuntu (WSL).
@@ -28,8 +32,8 @@ está probada en Ubuntu (WSL).
 **Con [RecompLauncher](https://recomplauncher.com)**: cada release lleva su
 `recomplauncher.json`, así que el launcher instala el juego desde este repositorio en
 Windows y en Linux, comprueba la ROM, abre el juego con ella y tiene en su página los
-ajustes principales (pantalla, gráficos, controles, velocidad de Link, sonido). Todo lo
-que el juego escribe va a la carpeta `recompdata` (ver *Opciones del programa*).
+ajustes principales (idioma, pantalla, gráficos, controles, velocidad de Link, sonido).
+Todo lo que el juego escribe va a la carpeta `recompdata` (ver *Opciones del programa*).
 
 **English.** A native PC port of *The Legend of Zelda: Spirit Tracks* (Nintendo DS,
 European release) made by static recompilation: the game's ARM code is translated to C
@@ -38,9 +42,11 @@ your own dump of the ROM, and the build extracts and generates everything from i
 folders git ignores. Windows and Linux builds are on the
 [Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) page; they need the
 European ROM (BKIP), and each one carries a `recomplauncher.json`, so it can also be
-installed with [RecompLauncher](https://recomplauncher.com). The documentation is in
-Spanish; the build steps are under *Compilar y jugar en Ubuntu / WSL*, *Versión para
-Windows* and *Versión para Linux*. Licence: GPL-3.0.
+installed with [RecompLauncher](https://recomplauncher.com). The game runs in English,
+French, German, Italian or Spanish (your computer's language by default; F1 > Sistema >
+Idioma del juego, or the launcher's settings), while the port's F1 menu is in Spanish. The
+documentation is in Spanish; the build steps are under *Compilar y jugar en Ubuntu / WSL*,
+*Versión para Windows* and *Versión para Linux*. Licence: GPL-3.0.
 
 ## ROM compatible
 
@@ -79,6 +85,7 @@ Windows* and *Versión para Linux*. Licence: GPL-3.0.
 - [x] Un `.zip` con el `.exe` y el LEEME para llevar el juego a otro PC (`dist/spirit-tracks-windows.zip`)
 - [x] Versión para Linux (`tools/build_linux.sh`): un solo programa para glibc 2.35 o más nueva
 - [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
+- [x] Idioma del juego: los cinco de la versión europea (el de la DS se elige al arrancar, `language` en el ini)
 - [ ] Sonido y micrófono: implementados, falta comprobarlos jugando
 - [ ] Partida completa de principio a fin
 

@@ -47,6 +47,7 @@ bool pick_busy();
 // frontend.cpp services used by the menu
 SDL_Window *frontend_window();
 void frontend_restart();                 // start the program again (e.g. another ROM) and quit
+void frontend_keep_args(int argc, char **argv);   // the command line, for frontend_restart
 SDL_Gamepad *frontend_gamepad();
 float frontend_fps();
 bool frontend_gpu_ms(float &ms, int &scale);   // graphics card time per frame while playing, at that scale

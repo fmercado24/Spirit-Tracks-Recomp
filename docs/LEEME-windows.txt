@@ -132,10 +132,16 @@ MENÚ F1
   Trucos     corazones, rupias, objetos, munición, pociones...
   Red local  jugar con otra partida de la red: progreso, mundo y ver al otro
   Sonido     volumen, interpolación, micrófono del PC para soplar de verdad
-  Sistema    información, dónde está el juego y la partida, volver, salir
+  Sistema    idioma del juego, dónde está el juego y la partida, información,
+             volver, salir
 
 La configuración se guarda en spirit-tracks.ini, en esta carpeta. Para volver a
 los valores de fábrica, borra ese archivo.
+
+Idioma: el juego sale en el idioma del ordenador si es uno de los suyos (inglés,
+francés, alemán, italiano o español) y si no, en inglés. Se cambia en F1 >
+Sistema > Idioma del juego y se aplica al reiniciar; la partida sirve en
+cualquiera de ellos. Este menú está siempre en español.
 
 Resolución automática: el 3D se dibuja a unas dos veces la resolución de la
 ventana (con supermuestreo). Si la tarjeta gráfica no llega a 60 FPS, la baja

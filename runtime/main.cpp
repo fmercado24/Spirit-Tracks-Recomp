@@ -1,5 +1,5 @@
-// Entry point: settings, the window, the ROM, melonDS (direct boot, Spanish system
-// language), then the recompiled ARM9 program.
+// Entry point: settings, the window, the ROM, melonDS (direct boot, in the system
+// language the game is to use), then the recompiled ARM9 program.
 //
 //   spirit-tracks [rom.nds] [--game=rom.nds] [--data=folder]
 // Without a ROM the ROM is the one the user picked before (kept in the ini); the first
@@ -107,6 +107,7 @@ void open_log() {
 }  // namespace
 
 int main(int argc, char **argv) {
+    rt::frontend_keep_args(argc, argv);   // for a restart (F1 > Sistema)
     // the ROM (--game=path, --game path, or the path alone) and the data folder
     std::string game_arg, data_arg, bad_args;
     for (int i = 1; i < argc; i++) {
@@ -196,10 +197,13 @@ int main(int argc, char **argv) {
     fprintf(stderr, "[rt] ROM %s\n[rt] save %s%s\n", rom_path.c_str(), rt::g_save_path.c_str(),
             save ? "" : " (new)");
 
+    // the game shows its text in the DS's system language
+    int lang = rt::game_language();
+    fprintf(stderr, "[rt] language %s%s\n", rt::language_name(lang), rt::g_cfg.language == rt::kLangAuto ? " (the computer's)" : "");
     NDSArgs args;
     args.JIT = std::nullopt;
     for (auto &ud : args.Firmware.GetUserData()) {
-        ud.Settings = (u16)((ud.Settings & ~7u) | Firmware::Language::Spanish);
+        ud.Settings = (u16)((ud.Settings & ~7u) | (u16)lang);
         const char16_t name[] = u"Link";   // the console owner's name, offered as the hero's name
         memset(ud.Nickname, 0, sizeof ud.Nickname);
         memcpy(ud.Nickname, name, 4 * sizeof(char16_t));

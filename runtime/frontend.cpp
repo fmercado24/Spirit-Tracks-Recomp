@@ -1120,6 +1120,14 @@ SDL_Window *frontend_window() { return g_win; }
 #include <windows.h>   // GetModuleFileNameW (already pulled in by the OpenGL headers)
 #endif
 
+namespace {
+std::vector<std::string> g_args;   // the command line, without the program
+}
+
+void frontend_keep_args(int argc, char **argv) {
+    for (int i = 1; i < argc; i++) g_args.push_back(argv[i]);
+}
+
 void frontend_restart() {
     std::string exe;
 #ifdef _WIN32
@@ -1137,8 +1145,18 @@ void frontend_restart() {
     if (n > 0) exe.assign(buf, (size_t)n);
 #endif
     if (!exe.empty()) {
-        const char *args[] = {exe.c_str(), nullptr};
-        if (SDL_Process *p = SDL_CreateProcess(args, false)) SDL_DestroyProcess(p);   // it keeps running
+        // the same options (--data, --game...): a new ROM picked in the menu is in the ini,
+        // and --game names the one the menu replaced, so it is left out
+        std::vector<const char *> args = {exe.c_str()};
+        for (size_t i = 0; i < g_args.size(); i++) {
+            const std::string &a = g_args[i];
+            if (a == "--game") { i++; continue; }
+            if (a.rfind("--game=", 0) == 0 || (!a.empty() && a[0] != '-')) continue;
+            args.push_back(a.c_str());
+            if (a == "--data" && i + 1 < g_args.size()) args.push_back(g_args[++i].c_str());
+        }
+        args.push_back(nullptr);
+        if (SDL_Process *p = SDL_CreateProcess(args.data(), false)) SDL_DestroyProcess(p);   // it keeps running
     }
     quit();
 }

@@ -47,6 +47,9 @@ constexpr int kPadRightTrigger = 101;
 // kStickMove: moves Link on foot (gamepad style) and is the +Control Pad elsewhere
 enum LeftStickKind : int { kStickMove = 0, kStickDpad = 1, kStickOff = 2 };
 
+// The languages of the European game, by their code in the DS's settings (firmware).
+enum Language : int { kLangAuto = 0, kLangEnglish = 1, kLangFrench = 2, kLangGerman = 3, kLangItalian = 4, kLangSpanish = 5 };
+
 constexpr int kConfigVersion = 2;   // 2: gamepad-style controls (bindings reset once)
 
 struct Config {
@@ -119,6 +122,9 @@ struct Config {
     int stick_sensitivity[2] = {100, 100};
     int stick_deadzone[2] = {20, 20};
     int version = kConfigVersion;     // of the ini file that was read
+    // the game's language, which the game takes from the DS's settings when it starts:
+    // kLangAuto = the computer's, if the game has it (else English), or one of these
+    int language = kLangAuto;
     // files: chosen by the user (first-start screen or F1 > Sistema), never searched for
     std::string rom;               // the game's ROM
     std::string save;              // save file; empty = default_save_path (ui.h)
@@ -143,5 +149,8 @@ void config_load();
 void config_save();
 void config_default_controls(Config &c);   // for c.control_style
 const char *action_label(int action);   // Spanish name shown in the menu
+int system_language();             // the computer's, if the game has it, else English
+int game_language();               // the language to start the game in, never kLangAuto
+const char *language_name(int lang);   // in that language: "English", "Español"...
 
 }  // namespace rt

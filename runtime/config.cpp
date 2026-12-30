@@ -143,6 +143,41 @@ bool data_dir_given() { return !g_data_dir.empty(); }
 
 std::string config_path() { return data_dir() + "spirit-tracks.ini"; }
 
+const char *language_name(int lang) {
+    switch (lang) {
+    case kLangEnglish: return "English";
+    case kLangFrench: return "Français";
+    case kLangGerman: return "Deutsch";
+    case kLangItalian: return "Italiano";
+    case kLangSpanish: return "Español";
+    default: return "";
+    }
+}
+
+int system_language() {
+    // the first of the computer's preferred languages that the game has, asked once
+    static int lang = [] {
+        static const struct { const char *code; int lang; } known[] = {
+            {"en", kLangEnglish}, {"fr", kLangFrench}, {"de", kLangGerman}, {"it", kLangItalian}, {"es", kLangSpanish}};
+        int found = kLangEnglish, count = 0;
+        if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
+            bool match = false;
+            for (int i = 0; i < count && !match; i++)
+                for (auto &k : known)
+                    if (locales[i]->language && SDL_strcasecmp(locales[i]->language, k.code) == 0) {
+                        found = k.lang;
+                        match = true;
+                        break;
+                    }
+            SDL_free(locales);
+        }
+        return found;
+    }();
+    return lang;
+}
+
+int game_language() { return g_cfg.language != kLangAuto ? g_cfg.language : system_language(); }
+
 namespace {
 
 // keys of the ini file for the bindings: key.<id> / pad.<id>
@@ -219,6 +254,7 @@ std::vector<Field> fields(Config &c) {
         {"right_stick_sensitivity", &c.stick_sensitivity[1], nullptr, nullptr},
         {"left_stick_deadzone", &c.stick_deadzone[0], nullptr, nullptr},
         {"right_stick_deadzone", &c.stick_deadzone[1], nullptr, nullptr},
+        {"language", &c.language, nullptr, nullptr},
         {"rom", nullptr, nullptr, &c.rom},
         {"save", nullptr, nullptr, &c.save},
     };
@@ -245,6 +281,7 @@ void sanitize(Config &c) {
     c.link_speed = clampi(c.link_speed, 100, 200);
     c.left_stick = clampi(c.left_stick, 0, 2);
     c.control_style = clampi(c.control_style, 0, 1);
+    c.language = clampi(c.language, kLangAuto, kLangSpanish);
     for (int i = 0; i < 2; i++) {
         c.stick_sensitivity[i] = clampi(c.stick_sensitivity[i], 50, 200);
         c.stick_deadzone[i] = clampi(c.stick_deadzone[i], 0, 50);

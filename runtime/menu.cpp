@@ -814,6 +814,25 @@ void page_system(Machine &m) {
     ImGui::SeparatorText("Tu juego");
     ImGui::TextWrapped("ROM: %s", c.rom.c_str());
     ImGui::TextWrapped("Partida guardada: %s", g_save_path.c_str());
+    // the game reads its language from the DS's settings when it starts
+    {
+        std::string auto_label = std::string("El del ordenador (") + language_name(system_language()) + ")";
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        if (ImGui::BeginCombo("Idioma del juego", c.language == kLangAuto ? auto_label.c_str() : language_name(c.language))) {
+            for (int l = kLangAuto; l <= kLangSpanish; l++) {
+                if (ImGui::Selectable(l == kLangAuto ? auto_label.c_str() : language_name(l), c.language == l) &&
+                    c.language != l) {
+                    c.language = l;
+                    g_files_changed = true;
+                    config_save();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        help_marker("El idioma de los textos del juego: inglés, francés, alemán, italiano o español, los de la "
+                    "versión europea. Se aplica al reiniciar. La partida guardada sirve en cualquiera de ellos. "
+                    "Este menú sigue en español.");
+    }
     ImGui::BeginDisabled(pick_busy());
     if (ImGui::Button("Elegir otra ubicación del juego...")) pick_file(kPickRom, c.rom);
     ImGui::SameLine();

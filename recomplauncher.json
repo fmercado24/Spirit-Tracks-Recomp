@@ -22,6 +22,19 @@
   "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/spirit-tracks.ini" }] }],
   "settings": [
     {
+      "id": "language", "label": "Game Language", "group": "Language",
+      "help": "The language of the game's text. Your computer's picks it from your system, or English. The port's own F1 menu stays in Spanish.",
+      "choices": [
+        { "label": "Your computer's", "set": { "language": "0" } },
+        { "label": "English", "set": { "language": "1" } },
+        { "label": "Français", "set": { "language": "2" } },
+        { "label": "Deutsch", "set": { "language": "3" } },
+        { "label": "Italiano", "set": { "language": "4" } },
+        { "label": "Español", "set": { "language": "5" } }
+      ],
+      "defaults": { "language": "0" }
+    },
+    {
       "id": "fullscreen", "label": "Window Mode", "group": "Display",
       "help": "F11 switches it in the game too.",
       "choices": [
