@@ -152,7 +152,9 @@ también puede hacerlo DLSS Frame Generation (x2).
   el recorte se deslizan por el borde con el movimiento de los demás vértices del polígono,
   con la profundidad, las coordenadas de textura y el color de la escena nueva: en cada
   escena son otro punto de la superficie, e interpolarlos ondulaba las texturas del suelo
-  junto al borde. Un polígono que en la imagen intermedia sale estirado (una arista más
+  junto al borde. También se deslizan los vértices propios que caen justo en el borde, y
+  dos esquinas seguidas sobre el mismo borde conservan su orden: si se cruzaban, el
+  polígono se plegaba y se abría una grieta negra a lo largo de la pantalla. Un polígono que en la imagen intermedia sale estirado (una arista más
   larga que en las dos escenas) se dibuja donde está. Una escena con menos del 60 %
   emparejado (un corte de cámara) se ve tal cual. El
   renderizador compute dibuja la lista interpolada en texturas propias
@@ -163,7 +165,13 @@ también puede hacerlo DLSS Frame Generation (x2).
   de la emulación llama al frontend cada 4 líneas de barrido. Cada imagen enseña el juego
   como estaba unos milisegundos antes (el 95 % del tiempo que tarda en emularse un
   fotograma, más 1 ms), así que el fotograma que necesita ya está hecho y cada paso es
-  igual. En la RTX 4070 de portátil, cada imagen intermedia cuesta ~0,7 ms de CPU y
+  igual. Con VSync a pantalla completa, cada imagen se dibuja para un refresco concreto
+  de la pantalla y se envía unos milisegundos antes; dónde caen los refrescos lo dice un
+  intercambio (swap) que tuvo que esperar, que acaba justo en uno. Así ninguno espera a
+  la pantalla: con la rejilla al reloj, su fase derivaba hasta el refresco, cada
+  intercambio esperaba hasta 14 ms, la emulación llegaba tarde y la imagen que perdía su
+  refresco se veía tarde o cortada. En una ventana de Windows las pone en pantalla el
+  compositor del escritorio, sin cortes, y nada espera al VSync. En la RTX 4070 de portátil, cada imagen intermedia cuesta ~0,7 ms de CPU y
   menos de 1 ms de GPU a 3x; con VSync en una pantalla de 72 Hz se ven 72,0 por segundo,
   sin VSync a 144, unas 136.
 - **Pantallas**: vertical, horizontal, híbrida (la del 3D grande, la otra pequeña al lado
@@ -421,7 +429,9 @@ pantalla híbrida),
 `ST_SHOT_DIR`/`ST_SHOT_EVERY` (capturas), `ST_INTERP_SHOTS` (con las capturas, también
 las imágenes intermedias de cada fotograma), `ST_DUMP` (RAM y DTCM en fotogramas concretos),
 `ST_MENU_AT` (abre el menú y guarda cada página, arriba y al final), `ST_SCALE_AT`
-(cambia la resolución en fotogramas concretos), `ST_SAVE` (otro `.sav`), `ST_GLDEBUG`
+(cambia la resolución en fotogramas concretos), `ST_SAVE` (otro `.sav`), `ST_FIXED_TIME`
+(el reloj de la DS siempre a la misma hora: con la misma entrada, la misma partida),
+`ST_FAST_UNTIL` (sin esperas hasta ese fotograma, luego a tiempo real), `ST_GLDEBUG`
 (contexto OpenGL de depuración), `ST_WATCH`/`ST_WATCH_FROM`/`ST_WATCH_FRAMES` (anota
 cada escritura del juego en hasta 4 rangos de memoria durante unos fotogramas, con los
 registros y la dirección del código dentro del ejecutable, que `nm -n` traduce a la

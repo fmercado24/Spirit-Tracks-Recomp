@@ -238,6 +238,8 @@ int main(int argc, char **argv) {
         localtime_r(&t, &lt);
 #endif
         m->RTC.SetDateTime(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
+        // debug: one fixed time, so that a run with the same input (ST_INPUT) plays the same
+        if (getenv("ST_FIXED_TIME")) m->RTC.SetDateTime(2026, 12, 30, 12, 0, 0);
     }
     m->Start();
 

@@ -1,7 +1,9 @@
 // Indirect calls: guest address -> recompiled function. Up to a few dozen overlays
 // share each load address, so an address in overlay space is resolved by checking
 // which overlay's code is in RAM right now (the first 16 bytes of the function, and
-// if that is not enough, probes spread across the overlay).
+// if that is not enough, probes spread across the overlay). A few functions of
+// different overlays start with the same 16 bytes at the same address; calls to those
+// check the probes even when the address is in the cache.
 #include "machine.h"
 
 #include <cstdio>
@@ -14,6 +16,7 @@ namespace {
 struct Cand {
     const RFuncEntry *e;
     const RModule *m;
+    bool lookalike;      // another overlay has a function here with the same first bytes
 };
 
 struct Probe {           // a few functions of an overlay, to tell whether it is loaded
@@ -39,6 +42,16 @@ bool sig_ok(CPU *cpu, const RFuncEntry *e, const RModule *m) {
         uint32_t w = a + 4 * k;
         if (w + 4 > m->end) break;
         if (RD32(cpu, w) != e->sig[k]) return false;
+    }
+    return true;
+}
+
+// The words of the signature both functions check (sig_ok stops at the module end).
+bool same_sig(const Cand &a, const Cand &b) {
+    uint32_t w = a.e->addr & ~1u;
+    for (int k = 0; k < 4; k++, w += 4) {
+        if (w + 4 > a.m->end || w + 4 > b.m->end) break;
+        if (a.e->sig[k] != b.e->sig[k]) return false;
     }
     return true;
 }
@@ -103,7 +116,7 @@ Cand resolve(CPU *cpu, uint32_t addr) {
 void init_dispatch() {
     for (uint32_t i = 0; i < rt_module_count; i++) {
         const RModule &m = rt_modules[i];
-        for (uint32_t k = 0; k < m.count; k++) g_table[m.funcs[k].addr].push_back({&m.funcs[k], &m});
+        for (uint32_t k = 0; k < m.count; k++) g_table[m.funcs[k].addr].push_back({&m.funcs[k], &m, false});
         if (m.ov_id >= 0 && m.count > 0) {
             Probe p{&m, {}};
             for (int q = 1; q <= 4; q++) {
@@ -113,11 +126,19 @@ void init_dispatch() {
             g_probes[&m] = p;
         }
     }
+    for (auto &kv : g_table) {
+        std::vector<Cand> &v = kv.second;
+        for (size_t i = 0; i < v.size(); i++)
+            for (size_t j = i + 1; j < v.size(); j++)
+                if (same_sig(v[i], v[j])) v[i].lookalike = v[j].lookalike = true;
+    }
 }
 
 extern "C" void rt_call(CPU *cpu, uint32_t addr) {
     Slot &s = g_cache[slot_of(addr)];
-    if (s.addr == addr && s.c.e && (s.c.m->ov_id < 0 || sig_ok(cpu, s.c.e, s.c.m))) {
+    if (s.addr == addr && s.c.e &&
+        (s.c.m->ov_id < 0 ||
+         (sig_ok(cpu, s.c.e, s.c.m) && (!s.c.lookalike || overlay_loaded(cpu, s.c.m))))) {
         s.c.e->fn(cpu);
         return;
     }

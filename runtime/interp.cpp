@@ -259,11 +259,11 @@ int residual(const Poly &c, const Poly &p, int32_t mx, int32_t my, uint32_t &rot
 }
 
 // A polygon without a pair, moved by (dx, dy) since the previous scene: where it was taken
-// to be. Vertices that clipping put on the screen's edges stay there (else the screen's
-// edge shows a gap while it moves), sliding along.
+// to be. Vertices on the screen's edges (most of them put there by clipping) stay there
+// (else the screen's edge shows a gap while it moves), sliding along.
 void set_moved(Poly &c, const int32_t *dx, const int32_t *dy) {
     for (uint32_t v = 0; v < c.p.NumVertices; v++) {
-        int e = c.v[v].Clipped ? edges(c.v[v]) : 0;
+        int e = edges(c.v[v]);
         int32_t mx = (e & 3) ? 0 : dx[v], my = (e & 12) ? 0 : dy[v];
         c.prev_hx[v] = c.v[v].HiresPosition[0] - mx;
         c.prev_hy[v] = c.v[v].HiresPosition[1] - my;
@@ -422,7 +422,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
             const Vertex &q = p.v[(v + rot) % n];
             if (c.v[v].Clipped || q.Clipped) {
                 const Vertex &a = c.v[v];
-                int e = a.Clipped ? edges(a) : 0;
+                int e = edges(a);   // on the screen's edge (made by clipping or not): it slides along
                 int32_t mx = (e & 3) ? 0 : odx, my = (e & 12) ? 0 : ody;
                 c.prev_hx[v] = a.HiresPosition[0] - mx;
                 c.prev_hy[v] = a.HiresPosition[1] - my;
@@ -581,12 +581,16 @@ int64_t shape(const Vertex *const *v, uint32_t n, bool &convex) {
         const Vertex *a = v[i], *b = v[(i + 1) % n];
         area += (int64_t)a->HiresPosition[0] * b->HiresPosition[1] - (int64_t)b->HiresPosition[0] * a->HiresPosition[1];
     }
+    // a corner bent in by under a pixel is not a bend: clipping puts corners on the edge of
+    // the screen, which the way there (and the clamp onto the screen) can bend a little
     convex = true;
     for (uint32_t i = 0; i < n && convex; i++) {
         const Vertex *a = v[i], *b = v[(i + 1) % n], *c = v[(i + 2) % n];
         int64_t cross = (int64_t)(b->HiresPosition[0] - a->HiresPosition[0]) * (c->HiresPosition[1] - b->HiresPosition[1]) -
                         (int64_t)(b->HiresPosition[1] - a->HiresPosition[1]) * (c->HiresPosition[0] - b->HiresPosition[0]);
-        if ((cross > 0 && area < 0) || (cross < 0 && area > 0)) convex = false;
+        if (!((cross > 0 && area < 0) || (cross < 0 && area > 0))) continue;
+        double ac = std::hypot((double)(c->HiresPosition[0] - a->HiresPosition[0]), (double)(c->HiresPosition[1] - a->HiresPosition[1]));
+        if ((double)std::llabs(cross) > 16.0 * ac) convex = false;   // b that far from the line a-c
     }
     return area;
 }
@@ -683,6 +687,28 @@ void build(const Scene &s, float t) {
                 if (std::abs(x.TexCoords[k] - c.prev_tc[v][k]) < 4096)
                     x.TexCoords[k] = (int16_t)lerp(c.prev_tc[v][k], x.TexCoords[k], t);
             for (int k = 0; k < 3; k++) x.FinalColor[k] = lerp(c.prev_col[v][k], x.FinalColor[k], t);
+        }
+        // Corners in a row on one edge of the screen keep their order along it: each slides
+        // along the edge its own way, and crossing they fold the polygon (a crack along its
+        // side). The one clipping made goes where the other is (that one its neighbours
+        // share); two alike meet halfway.
+        for (uint32_t v = 0; v < nv; v++) {
+            uint32_t u = (v + 1) % nv;
+            int e = edges(c.v[v]) & edges(c.v[u]);
+            if (!e) continue;
+            int k = (e & 3) ? 1 : 0;   // on the left or right edge they slide up and down
+            int32_t now_d = c.v[u].HiresPosition[k] - c.v[v].HiresPosition[k];
+            int32_t way_d = verts[u].HiresPosition[k] - verts[v].HiresPosition[k];
+            if (!((now_d > 0 && way_d < 0) || (now_d < 0 && way_d > 0))) continue;
+            Vertex &a = verts[v], &b = verts[u];
+            if (c.v[v].Clipped != c.v[u].Clipped) {
+                Vertex &moving = c.v[v].Clipped ? a : b, &staying = c.v[v].Clipped ? b : a;
+                moving.HiresPosition[k] = staying.HiresPosition[k];
+                moving.FinalPosition[k] = staying.FinalPosition[k];
+            } else {
+                a.HiresPosition[k] = b.HiresPosition[k] = (a.HiresPosition[k] + b.HiresPosition[k]) / 2;
+                a.FinalPosition[k] = b.FinalPosition[k] = a.HiresPosition[k] >> 4;
+            }
         }
         // turned over or bent on the way (seen edge-on), or stretched longer than it is in
         // either scene (its corners paired with places that do not belong together: a

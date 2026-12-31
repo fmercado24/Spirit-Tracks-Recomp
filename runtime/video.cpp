@@ -657,22 +657,21 @@ void video_swap(bool frame_gen) {
 
 bool video_vulkan() { return vkp_active(); }
 
-void video_set_vsync(bool on) {
+void video_set_vsync(bool on, Vsync how) {
     g_vsync = on;
     if (vkp_active()) return;   // the swap chain's present mode follows it (vkpresent.cpp)
     static int current = -2;
-    int want = on ? 1 : 0;
+    int want = !on ? 0 : how == Vsync::Adaptive ? 1 : how == Vsync::Strict ? 2 : 3;
     if (want == current) return;
     current = want;
-    if (on) {
-        // adaptive vsync where available: no stall when a frame comes late
+    if (want == 1) {
         static bool logged;
         bool adaptive = SDL_GL_SetSwapInterval(-1);
         if (!adaptive) SDL_GL_SetSwapInterval(1);
         if (!logged) fprintf(stderr, "[video] vsync: %s\n", adaptive ? "adaptive" : "on");
         logged = true;
     } else {
-        SDL_GL_SetSwapInterval(0);
+        SDL_GL_SetSwapInterval(want == 2 ? 1 : 0);
     }
 }
 

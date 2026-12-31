@@ -79,8 +79,10 @@ SDL_AudioStream *g_audio, *g_mic;
 SDL_Gamepad *g_pad;
 bool g_blow, g_focused = true;
 bool g_fast;               // ST_FAST: no frame pacing
+uint32_t g_fast_until;     // ST_FAST_UNTIL: no frame pacing until this frame
 bool g_fg_force;           // ST_FG_FORCE: frame generation on any screen
 uint64_t g_next_ns;
+uint64_t g_swap_begin_ns, g_swap_end_ns;   // the last swap
 double g_display_hz = 60.0;
 uint64_t g_resize_ns;      // last window resize, for the automatic internal resolution
 bool g_shot_pending;
@@ -138,7 +140,9 @@ void show(bool game) {
 void swap_frame(bool game) {
     uint64_t t0 = SDL_GetTicksNS(), dt;
     show(game);
-    dt = SDL_GetTicksNS() - t0;
+    g_swap_end_ns = SDL_GetTicksNS();
+    g_swap_begin_ns = t0;
+    dt = g_swap_end_ns - t0;
     g_ft.swap += dt;
     g_waited_ns += dt;
 }
@@ -323,6 +327,12 @@ void parse_script(const char *text) {
 void update_display_hz() {
     const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_win));
     if (dm && dm->refresh_rate > 1.0f) g_display_hz = dm->refresh_rate;
+    static double logged;
+    if (g_display_hz != logged) {
+        logged = g_display_hz;
+        fprintf(stderr, "[video] display %dx%d, %.3f Hz (%d/%d)\n", dm ? dm->w : 0, dm ? dm->h : 0, g_display_hz,
+                dm ? dm->refresh_rate_numerator : 0, dm ? dm->refresh_rate_denominator : 0);
+    }
 }
 
 bool pad_down(int binding) {
@@ -796,12 +806,32 @@ void perf_guard(Machine &m) {
 // next: the 3D drawn in between two scenes (interp.cpp), the 2D the emulated frame's. That
 // delay, longer than emulating a frame usually takes, is what keeps the steps even: the
 // emulated frame each one needs is ready by then. With vsync, at most the screen's refresh.
+//
+// With vsync in full screen, each frame in between is drawn for one of the display's
+// refreshes and sent a little before it (lead_ns), so that it shows at that refresh,
+// nothing waits for the display, and the steps on screen are even. Where the refreshes
+// fall is learnt from a swap that had to wait: it ended at one. Without that, frames go
+// out on the clock, at whatever point of the display's refresh they fall; when that point
+// drifts to the refresh itself, two frames come within one refresh, every swap then waits
+// for the display (and the emulation with it: frames late), and one that misses its
+// refresh shows late or torn. A swap that waits again (the clock drifted from the
+// display's, a frame came too late, the driver keeps more than one frame queued) puts the
+// next frame one refresh further on, which empties the queue; if the frame that missed
+// was sent in time, frames are sent earlier from then on (g_slack_ns).
+// In a window on Windows the desktop's compositor puts the frames on the screen, never
+// torn: frames go out on the clock, without waiting for the display at all.
 uint64_t g_grid_ns;                  // when the next frame is to be shown
 uint64_t g_start_ns;                 // when the emulated frame running now was due to start
 uint64_t g_done_start_ns;            // the same for the last one done (frames in between count from it)
 uint64_t g_behind_ns = 8000000;      // how far behind the clock the frames in between show the game
 uint64_t g_extra_cost_ns = 3000000;  // what showing a frame in between takes (moving average)
+uint64_t g_draw_cost_ns = 2000000;   // the same without the swap
+uint64_t g_refresh_ns;               // a refresh of the display (0: not known)
+uint64_t g_target_ns;                // the refresh the next frame is for (with g_refresh_ns)
+uint64_t g_slack_ns = 1000000;       // the least time from a swap to the refresh it is for
+int64_t g_last_margin = -1;          // the last swap's time before its refresh (-1: not aimed)
 bool g_in_between;                   // frames in between are shown now
+bool g_lockable;                     // ...in full screen with vsync: aimed at the refreshes
 uint32_t g_emu_ns[60], g_emu_at;     // recent emulated frames: from their due start to done
 
 bool fast_forward() { return g_fast || action_down(kActFast); }
@@ -850,17 +880,62 @@ void update_behind(uint64_t emu_ns) {
     g_behind_ns = (uint64_t)((int64_t)g_behind_ns + d);
 }
 
-// Shows the frame in between for now.
+uint64_t refresh_period() { return (uint64_t)(1e9 / std::max(g_display_hz, 30.0)); }
+
+// Drawing and sending a frame, and a margin: for the graphics card to finish it before the
+// refresh, and for a frame due while the emulation runs (frontend_midframe comes every few
+// scanlines, but the 3D, a long stretch of game code... can hold it up a few ms).
+// On a fast display, less: well within one refresh, or the frame for the next one would
+// queue behind it.
+uint64_t draw_ns() { return std::min<uint64_t>(g_draw_cost_ns, 6000000); }
+uint64_t lead_ns() {
+    int64_t margin = std::clamp<int64_t>((int64_t)(refresh_period() * 6 / 10) - (int64_t)draw_ns(), 1000000, 4000000);
+    return draw_ns() + std::max<uint64_t>((uint64_t)margin, g_slack_ns + 2000000);
+}
+
+// The next frame is for the first refresh at least `after` and drawable from now on.
+void aim(uint64_t after, uint64_t now) {
+    uint64_t d = refresh_period();
+    after = std::max(after, now + lead_ns());
+    if (after > g_refresh_ns) g_refresh_ns += (after - g_refresh_ns + d - 1) / d * d;
+    g_target_ns = g_refresh_ns;
+    g_grid_ns = g_target_ns - lead_ns();
+}
+
+// Shows the frame in between for now (or for its refresh).
 void present_in_between(Machine &m) {
     uint64_t t0 = SDL_GetTicksNS();
-    double x = ((double)t0 - (double)g_done_start_ns - (double)g_behind_ns) / (double)kFrameNs;
+    bool locked = g_lockable && g_refresh_ns;
+    // too late for its refresh (the emulation came first): for the one it can make
+    if (locked && t0 + draw_ns() > g_target_ns) aim(t0, t0);
+    uint64_t target = g_target_ns;
+    // the game as it was g_behind_ns before it is drawn: when locked, before it is due to
+    // be drawn for its refresh, so that every step is one refresh
+    double at = locked ? (double)g_grid_ns : (double)t0;
+    double x = (at - (double)g_done_start_ns - (double)g_behind_ns) / (double)kFrameNs;
     interp_prepare(m, std::clamp(x, -0.999, 0.999));
     g_pshot_x = x;
     present(m, 1.0f, true);
     uint64_t p = present_period(), now = SDL_GetTicksNS();
-    g_grid_ns += p;
-    if (g_grid_ns + p / 2 <= now) g_grid_ns = now + p / 2;   // fell behind: from now on
+    uint64_t swap = g_swap_end_ns - g_swap_begin_ns;
+    if (g_lockable && swap > 2000000) {
+        // The swap waited for a refresh: the frame before missed its own. This one shows at
+        // the next refresh, so the next frame is for the one after (one refresh shows this
+        // one twice). If the frame before was sent with the time asked for, that is too little.
+        if (g_last_margin >= (int64_t)g_slack_ns)
+            g_slack_ns = std::min<uint64_t>((uint64_t)g_last_margin + 500000, refresh_period() * 4 / 10);
+        g_refresh_ns = g_swap_end_ns;
+        aim(g_refresh_ns + refresh_period() + p - refresh_period() / 2, now);
+    } else if (locked) {
+        if (g_slack_ns > 1000000) g_slack_ns -= 1000;   // back down slowly (a ms in about a thousand frames)
+        aim(g_target_ns + p - refresh_period() / 2, now);
+    } else {
+        g_grid_ns += p;
+        if (g_grid_ns + p / 2 <= now) g_grid_ns = now + p / 2;   // fell behind: from now on
+    }
+    g_last_margin = locked ? (int64_t)target - (int64_t)g_swap_begin_ns : -1;
     g_extra_cost_ns = (g_extra_cost_ns * 7 + (now - t0)) / 8;
+    g_draw_cost_ns = (g_draw_cost_ns * 7 + (now - t0 - swap)) / 8;
 }
 
 // Waits until the next emulated frame is due, showing frames in between meanwhile.
@@ -872,7 +947,19 @@ uint64_t pace(Machine &m) {
         g_next_ns = now + kFrameNs;
         return 0;
     }
-    video_set_vsync(g_cfg.vsync);
+    // frames in between: in full screen aimed at the refreshes, in a window on Windows left
+    // to the compositor (see g_grid_ns)
+    bool full = SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN;
+    static bool was_full, was_vsync;
+    if (full != was_full || g_cfg.vsync != was_vsync) g_refresh_ns = 0, g_slack_ns = 1000000;   // another display timing
+    was_full = full, was_vsync = g_cfg.vsync;
+    g_lockable = g_cfg.vsync && g_in_between && full;
+#ifdef _WIN32
+    Vsync how = !g_in_between ? Vsync::Adaptive : full ? Vsync::Strict : Vsync::Compositor;
+#else
+    Vsync how = g_lockable ? Vsync::Strict : Vsync::Adaptive;
+#endif
+    video_set_vsync(g_cfg.vsync, how);
     // On a ~60 Hz display with vsync, follow the display (0.3% faster than a DS) so no
     // frame is ever shown twice; the audio rate control absorbs the difference.
     uint64_t period = kFrameNs, waited = 0;
@@ -1005,6 +1092,7 @@ bool frontend_init(const std::string &title, std::string &error) {
     if (const char *v = getenv("ST_PRESENT_SHOTS")) sscanf(v, "%u:%u", &g_pshot_from, &g_pshot_count);
     if (const char *v = getenv("ST_MAX_FRAMES")) g_max_frames = (uint32_t)atoi(v);
     if (const char *v = getenv("ST_FAST")) g_fast = atoi(v) != 0;
+    if (const char *v = getenv("ST_FAST_UNTIL")) g_fast_until = (uint32_t)atoi(v), g_fast = g_fast || g_fast_until;
     if (const char *v = getenv("ST_FG_FORCE")) g_fg_force = atoi(v) != 0;
     if (const char *v = getenv("ST_INPUT")) parse_script(v);
     if (const char *v = getenv("ST_MENU_AT")) g_menu_at = (uint32_t)atoi(v);
@@ -1184,7 +1272,10 @@ void frontend_frame(Machine &m) {
     if (g_start_ns && t_in > g_start_ns) update_behind(t_in - g_start_ns);
     g_done_start_ns = g_start_ns ? g_start_ns : t_in;
     if (mode == kInBetween) {
-        if (!g_in_between) g_grid_ns = t_in;   // from now on
+        if (!g_in_between) {   // from now on
+            g_grid_ns = t_in;
+            if (g_lockable && g_refresh_ns) aim(t_in, t_in);
+        }
         g_in_between = true;
         if (t_in >= g_grid_ns) present_in_between(m);
     } else {
@@ -1239,6 +1330,7 @@ void frontend_frame(Machine &m) {
     coop_frame(m);
 
     g_frame++;
+    if (g_fast_until && g_frame >= g_fast_until) g_fast = false, g_fast_until = 0;   // debug: ST_FAST_UNTIL
     if (g_shot_every && g_frame >= g_shot_from && g_frame % g_shot_every == 0) {
         char name[64];
         snprintf(name, sizeof name, "/frame_%05u.ppm", g_frame);

@@ -47,7 +47,13 @@ void video_clear(float r, float g, float b);           // the whole window, befo
 // add one in between (Vulkan presentation only).
 void video_swap(bool frame_gen = false);
 bool video_vulkan();                     // Vulkan presents (vkpresent.h)
-void video_set_vsync(bool on);
+// How vsync goes with OpenGL (with Vulkan the swap chain's present mode follows `on` alone):
+// Adaptive where available: a late frame shows at once, with a tear, and nothing waits.
+// Strict: no tears; a late frame waits for the next refresh.
+// Compositor: nothing waits for the display, for a window that the desktop's compositor
+// puts on the screen (on Windows it always does, without tears).
+enum class Vsync { Adaptive, Strict, Compositor };
+void video_set_vsync(bool on, Vsync how = Vsync::Adaptive);
 const ScreenRect *video_screens();       // [0] top, [1] bottom, as last drawn
 
 // The graphics card's own time for the game's frames (OpenGL timer queries around the
