@@ -82,6 +82,7 @@ documentation is in Spanish; the build steps are under *Compilar y jugar en Ubun
       y lo hecho en cada mazmorra (cofres, puertas, interruptores)
 - [x] Cooperativo: cada uno ve al Link del otro en su mundo cuando estáis en la misma sala
 - [x] De 30 a 1000 FPS (o los de la pantalla con VSync), con el 3D interpolado entre las escenas del juego
+      (experimental, desactivado de fábrica)
 - [x] Un `.zip` con el `.exe` y el LEEME para llevar el juego a otro PC (`dist/spirit-tracks-windows.zip`)
 - [x] Versión para Linux (`tools/build_linux.sh`): un solo programa para glibc 2.35 o más nueva
 - [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
@@ -100,8 +101,8 @@ En un juego de DS no tienen sentido el trazado de rayos ni el escalado DLSS/FSR 
 imagen de origen es de 256x192); su equivalente es dibujar el 3D directamente a alta
 resolución. Lo que sí aporta algo, en pantallas rápidas, son las imágenes intermedias:
 el juego emula 60 fotogramas por segundo y dibuja el 3D a 30, y el port interpola el 3D
-entre esas escenas para mostrar 60, 72, 144 o las que dé la pantalla. En una RTX 40/50
-también puede hacerlo DLSS Frame Generation (x2).
+entre esas escenas para mostrar 60, 72, 144 o las que dé la pantalla (de momento, como
+opción experimental). En una RTX 40/50 también puede hacerlo DLSS Frame Generation (x2).
 
 - **3D en la GPU**: el renderizador *compute* de melonDS dibuja a 1x-8x (hasta 2048x1536
   por pantalla). En automático usa unas dos veces la resolución de la ventana y reduce
@@ -145,9 +146,11 @@ también puede hacerlo DLSS Frame Generation (x2).
   real a través de Direct3D 12 (`GALLIUM_DRIVER=d3d12`), con la NVIDIA si la hay.
 - **Ritmo de fotogramas**: VSync adaptativo, ritmo de la DS (59,83 Hz) y control dinámico
   de la frecuencia del audio para que no haya cortes ni desfase.
-- **FPS y 3D interpolado** (F1 > Gráficos: límite de FPS y "Movimiento 3D fluido";
-  `runtime/interp.cpp`): cada escena 3D nueva (una de cada dos fotogramas) se guarda con
-  sus polígonos ya transformados y se empareja con la anterior: alineación de Myers por la
+- **FPS y 3D interpolado** (F1 > Gráficos: límite de FPS y "Movimiento 3D fluido
+  (experimental)"; `runtime/interp.cpp`). Es experimental y viene desactivado
+  (`smooth_3d=0`): aún tiene algunos fallos, algún objeto que se ve raro o se mueve mal un
+  momento. Sin él, como mucho 60 FPS. Cada escena 3D nueva (una de cada dos fotogramas)
+  se guarda con sus polígonos ya transformados y se empareja con la anterior: alineación de Myers por la
   firma de cada polígono (textura, paleta, atributos sin el ID), movimiento por regiones
   de la pantalla ponderado por área, una segunda alineación que exige moverse como su
   región, y los polígonos sin pareja se mueven con la mediana de sus vecinos. Los

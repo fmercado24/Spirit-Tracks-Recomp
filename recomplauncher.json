@@ -56,7 +56,7 @@
     },
     {
       "id": "fps_limit", "label": "Frame Rate", "group": "Display",
-      "help": "The game always runs at the DS's pace. Above 60, the frames in between are drawn by Smooth 3D Motion.",
+      "help": "The game always runs at the DS's pace. Above 60, the frames in between are drawn by Smooth 3D Motion; without it, at most 60.",
       "choices": [
         { "label": "Your screen's", "set": { "fps_limit": "0" } },
         { "label": "30", "set": { "fps_limit": "30" } },
@@ -69,13 +69,13 @@
       "defaults": { "fps_limit": "0" }
     },
     {
-      "id": "smooth_3d", "label": "Smooth 3D Motion", "group": "Display",
-      "help": "The game draws its 3D 30 times a second; this draws it in between too, for 60 frames a second and more.",
+      "id": "smooth_3d", "label": "Smooth 3D Motion (Experimental)", "group": "Display",
+      "help": "The game draws its 3D 30 times a second; this draws it in between too, for 60 frames a second and more. Needs the High quality renderer. Experimental: a few objects can still look wrong for a moment.",
       "choices": [
         { "label": "Off", "set": { "smooth_3d": "0" } },
         { "label": "On", "set": { "smooth_3d": "1" } }
       ],
-      "defaults": { "smooth_3d": "1" }
+      "defaults": { "smooth_3d": "0" }
     },
     {
       "id": "vsync", "label": "V-Sync", "group": "Display",
