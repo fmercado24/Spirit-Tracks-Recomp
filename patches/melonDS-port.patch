@@ -9,6 +9,9 @@ Changes to melonDS 1.1 for the Spirit Tracks PC port (tools/fetch_deps.sh applie
 - GPU3D_OpenGL, GPU3D_OpenGL_shaders: the DS's 'equal' depth test, with its margin, for
   the polygons laid on the floor (round shadows, light) in the classic OpenGL renderer:
   in the fragment shader against a copy of the depth buffer, instead of GL_LEQUAL
+- GPU3D_OpenGL_shaders: texture coordinates rounded down to the texel, as the DS does:
+  int() rounded negative ones up, which moved the texture by one texel and drew a line
+  of its opposite edge along polygon edges (dark lines across floors)
 - GPU3D_TexcacheOpenGL: optional texture uploads through a pixel buffer object; the
   frontend turns it on for Mesa's D3D12 driver (WSL), which sometimes deadlocks on a
   mutex of its own when uploading from client memory
@@ -741,7 +744,7 @@ index b7805223..1f399b2b 100644
  };
  }
 diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
-index ab9985ce..b1f4ab03 100644
+index ab9985ce..3127a393 100644
 --- a/src/GPU3D_OpenGL_shaders.h
 +++ b/src/GPU3D_OpenGL_shaders.h
 @@ -244,6 +244,7 @@ const char* kRenderFSCommon = R"(
@@ -752,7 +755,28 @@ index ab9985ce..b1f4ab03 100644
  
  layout(std140) uniform uConfig
  {
-@@ -646,6 +647,17 @@ vec4 FinalColor()
+@@ -466,7 +467,10 @@ vec4 TextureLookup_Nearest(vec2 st)
+ 
+     int tw = 8 << ((attr >> 20) & 0x7);
+     int th = 8 << ((attr >> 23) & 0x7);
+-    ivec4 st_full = ivec4(ivec2(st), tw, th);
++    // the texel is the coordinate rounded down, as the DS takes it (int() would round
++    // negative coordinates up: the texture moved by one texel and, along a polygon's
++    // edge, a column or row of the texture's opposite side)
++    ivec4 st_full = ivec4(ivec2(floor(st)), tw, th);
+ 
+     ivec2 vramaddr = ivec2((attr & 0xFFFF) << 3, paladdr);
+     int wrapmode = (attr >> 16);
+@@ -483,7 +487,7 @@ vec4 TextureLookup_Nearest(vec2 st)
+ 
+ vec4 TextureLookup_Linear(vec2 texcoord)
+ {
+-    ivec2 intpart = ivec2(texcoord);
++    ivec2 intpart = ivec2(floor(texcoord));
+     vec2 fracpart = fract(texcoord);
+ 
+     int attr = int(fPolygonAttr.y);
+@@ -646,6 +650,17 @@ vec4 FinalColor()
  
      return col.bgra;
  }
@@ -770,7 +794,7 @@ index ab9985ce..b1f4ab03 100644
  )";
  
  
-@@ -699,6 +711,7 @@ const char* kRenderFS_ZO = R"(
+@@ -699,6 +714,7 @@ const char* kRenderFS_ZO = R"(
  
  void main()
  {
@@ -778,7 +802,7 @@ index ab9985ce..b1f4ab03 100644
      vec4 col = FinalColor();
      if (col.a < 30.5/31) discard;
  
-@@ -716,6 +729,7 @@ smooth in float fZ;
+@@ -716,6 +732,7 @@ smooth in float fZ;
  
  void main()
  {
@@ -786,7 +810,7 @@ index ab9985ce..b1f4ab03 100644
      vec4 col = FinalColor();
      if (col.a < 30.5/31) discard;
  
-@@ -759,6 +773,7 @@ const char* kRenderFS_ZT = R"(
+@@ -759,6 +776,7 @@ const char* kRenderFS_ZT = R"(
  
  void main()
  {
@@ -794,7 +818,7 @@ index ab9985ce..b1f4ab03 100644
      vec4 col = FinalColor();
      if (col.a < 0.5/31) discard;
      if (col.a >= 30.5/31) discard;
-@@ -775,6 +790,7 @@ smooth in float fZ;
+@@ -775,6 +793,7 @@ smooth in float fZ;
  
  void main()
  {

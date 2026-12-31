@@ -133,7 +133,10 @@ también puede hacerlo DLSS Frame Generation (x2).
 - **OpenGL clásico**: la prueba de profundidad "igual" de la DS, con su margen, para lo
   que el juego pone sobre el suelo (la sombra redonda de los personajes): la hace el
   shader contra una copia del buffer de profundidad, en vez de `GL_LEQUAL`, con el que
-  esas sombras aparecían y desaparecían.
+  esas sombras aparecían y desaparecían. Las coordenadas de textura se redondean hacia
+  abajo, como en la DS: con las negativas, el `int()` de melonDS movía la textura un
+  texel y, en el borde del polígono, pintaba una columna del lado opuesto (líneas
+  oscuras de un texel a lo largo de los suelos, como en la cueva hacia la torre).
 - **Optimización guiada por perfiles (PGO)**: `tools/pgo.sh` compila una versión
   instrumentada, juega el mismo tramo con cada renderizador y recompila con ese perfil
   (unos 3 % menos de CPU); `tools/build_windows.sh` usa el mismo perfil.
@@ -445,11 +448,12 @@ desactiva en fotogramas concretos), `ST_NO_STREAMLINE` (Vulkan sin NVIDIA Stream
 
 Los cambios a melonDS están en `patches/melonDS-port.patch` (los aplica
 `tools/fetch_deps.sh`): ganchos para escalar texturas, filtrado de texturas en el
-renderizador compute, la prueba de profundidad "igual" en el OpenGL clásico, dos arreglos
-para el driver D3D12 de WSL (subida de texturas por buffer, una subida redundante menos),
-contadores de tiempo del 3D para el registro, el suavizado de las capas 2D en el
-compositor (`CompositorSmooth2D`) y las imágenes intermedias
-(`ComputeRenderer::RenderExtraFrame` y una tercera salida del compositor).
+renderizador compute, la prueba de profundidad "igual" y el redondeo de las coordenadas
+de textura en el OpenGL clásico, dos arreglos para el driver D3D12 de WSL (subida de
+texturas por buffer, una subida redundante menos), contadores de tiempo del 3D para el
+registro, el suavizado de las capas 2D en el compositor (`CompositorSmooth2D`) y las
+imágenes intermedias (`ComputeRenderer::RenderExtraFrame` y una tercera salida del
+compositor).
 
 ## Créditos
 
