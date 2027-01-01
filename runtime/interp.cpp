@@ -66,6 +66,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -234,14 +235,21 @@ void take(Scene &s, const melonDS::GPU3D &g3, uint32_t frame) {
 // The longest common subsequence of two lists (Myers' O((N+M)D) diff), items i of the
 // first and j of the second being alike when eq(i, j): for each item of the second, the
 // one of the first it lines up with, or -1. False when more than max_d items differ.
+// align's steps, kept between calls (up to kMaxEdits, a few megabytes, written every
+// scene); only the pairing's thread uses it, and it is gone at exit after that is joined
+std::vector<long> g_align_trace;
+
 template <class Eq>
 bool align(long n, long m, Eq eq, long max_d, std::vector<long> &with) {
     with.assign((size_t)m, -1);
     std::vector<long> v(2 * (size_t)max_d + 3, 0);
     long o = max_d + 1;                        // v[o + k]: the furthest x on diagonal k
-    std::vector<std::vector<long>> trace;      // v[k - d - 1 .. k + d + 1] before step d
+    // v[k - d - 1 .. k + d + 1] before step d, one after the other from d * (d + 2) on
+    std::vector<long> &trace = g_align_trace;
     for (long d = 0; d <= max_d; d++) {
-        trace.emplace_back(v.begin() + (o - d - 1), v.begin() + (o + d + 2));
+        size_t base = (size_t)(d * (d + 2));
+        if (trace.size() < base + 2 * (size_t)d + 3) trace.resize(base + 2 * (size_t)d + 3 + 4096);
+        std::copy(v.begin() + (o - d - 1), v.begin() + (o + d + 2), trace.begin() + (long)base);
         for (long k = -d; k <= d; k += 2) {
             long x = (k == -d || (k != d && v[o + k - 1] < v[o + k + 1])) ? v[o + k + 1] : v[o + k - 1] + 1;
             long y = x - k;
@@ -251,7 +259,7 @@ bool align(long n, long m, Eq eq, long max_d, std::vector<long> &with) {
             // back from the end, step by step
             long px = n, py = m;
             for (long e = d; e >= 0; e--) {
-                const std::vector<long> &t = trace[e];
+                const long *t = trace.data() + e * (e + 2);
                 auto at = [&](long kk) { return t[kk + e + 1]; };
                 long kk = px - py;
                 long prev_k = (kk == -e || (kk != e && at(kk - 1) < at(kk + 1))) ? kk + 1 : kk - 1;
@@ -388,6 +396,30 @@ int residual(const Poly &c, const Poly &p, int32_t mx, int32_t my, uint32_t &rot
     }
     average = best_total / (int)n;
     return best;
+}
+
+// What the pairing looks at most, packed: a Poly is over a kilobyte, and the lining up
+// (align) and the search for alike polygons read polygons all over both scenes.
+struct Brief {
+    uint64_t sig;
+    int32_t x, y;   // its first vertex's HiresPosition
+    bool whole;     // some vertex, and none made by clipping
+};
+
+std::vector<Brief> briefs(const Scene &s) {
+    std::vector<Brief> out(s.polys.size());
+    for (size_t i = 0; i < out.size(); i++) {
+        const Poly &p = s.polys[i];
+        out[i] = {p.sig, p.v[0].HiresPosition[0], p.v[0].HiresPosition[1], !p.clipped && p.p.NumVertices > 0};
+    }
+    return out;
+}
+
+// A quick "more than bound" for residual(c, p, mx, my): where neither has a vertex made by
+// clipping, they are lined up as they are, and the first vertex alone moving otherwise by
+// more than bound is enough. False says nothing.
+bool far_apart(const Brief &c, const Brief &p, int32_t mx, int32_t my, int bound) {
+    return c.whole && p.whole && std::abs(c.x - p.x - mx) + std::abs(c.y - p.y - my) > bound;
 }
 
 // How deep a polygon's surface lies all over the screen in the current scene, and which
@@ -550,18 +582,21 @@ std::vector<long> meshes(const Scene &s) {
         while (up[j] != j) j = up[j] = up[up[j]];
         return j;
     };
-    std::unordered_map<uint64_t, long> first;
+    // the corners by place (sorted, not in a map: thousands of them every scene); those
+    // alike join their polygons. Each mesh ends up under its first polygon, whatever the order.
+    std::vector<std::pair<uint64_t, long>> corners;
+    corners.reserve((size_t)n * 4);
     for (long j = 0; j < n; j++) {
         const Poly &c = s.polys[j];
         if (c.p.NumVertices < 3 || c.p.NumVertices > 10) continue;
-        for (uint32_t v = 0; v < c.p.NumVertices; v++) {
-            if (c.v[v].Clipped) continue;
-            auto found = first.emplace(corner(c, v), j);
-            if (!found.second) {
-                long a = root(j), b = root(found.first->second);
-                up[std::max(a, b)] = std::min(a, b);
-            }
-        }
+        for (uint32_t v = 0; v < c.p.NumVertices; v++)
+            if (!c.v[v].Clipped) corners.push_back({corner(c, v), j});
+    }
+    std::sort(corners.begin(), corners.end());
+    for (size_t i = 1; i < corners.size(); i++) {
+        if (corners[i].first != corners[i - 1].first) continue;
+        long a = root(corners[i].second), b = root(corners[i - 1].second);
+        up[std::max(a, b)] = std::min(a, b);
     }
     for (long j = 0; j < n; j++) up[j] = root(j);
     return up;
@@ -576,32 +611,36 @@ std::vector<long> meshes(const Scene &s) {
 // the new scene's depth comes out in front of the one over it along their edge.
 void weld(Scene &s) {
     struct Corner {
+        uint64_t key;
         int poly, vert, trust;
         int32_t dx, dy, dz, dw;
     };
-    std::unordered_map<uint64_t, std::vector<Corner>> at;
+    // by place: sorted (keeping the order they come in), not in a map of thousands of lists
+    std::vector<Corner> at;
+    at.reserve(s.polys.size() * 4);
     for (int j = 0; j < (int)s.polys.size(); j++) {
         const Poly &c = s.polys[j];
         if (!c.has_prev) continue;
         for (uint32_t v = 0; v < c.p.NumVertices && v < 10; v++) {
             const Vertex &x = c.v[v];
-            uint64_t key = corner(c, v);
             int trust = c.how > kPairedLoose ? 0 : x.Clipped ? 1 : 2;
-            at[key].push_back({j, (int)v, trust, x.HiresPosition[0] - c.prev_hx[v], x.HiresPosition[1] - c.prev_hy[v],
-                               c.has_depth ? x.Position[2] - c.prev_z[v] : 0, c.has_depth ? x.Position[3] - c.prev_w[v] : 0});
+            at.push_back({corner(c, v), j, (int)v, trust, x.HiresPosition[0] - c.prev_hx[v], x.HiresPosition[1] - c.prev_hy[v],
+                          c.has_depth ? x.Position[2] - c.prev_z[v] : 0, c.has_depth ? x.Position[3] - c.prev_w[v] : 0});
         }
     }
+    std::stable_sort(at.begin(), at.end(), [](const Corner &a, const Corner &b) { return a.key < b.key; });
     std::vector<int32_t> xs, ys, zs, ws;
-    for (auto &e : at) {
-        std::vector<Corner> &g = e.second;
-        if (g.size() < 2) continue;
+    for (size_t g0 = 0, g1; g0 < at.size(); g0 = g1) {
+        for (g1 = g0 + 1; g1 < at.size() && at[g1].key == at[g0].key;) g1++;
+        if (g1 - g0 < 2) continue;
+        const Corner *g = at.data() + g0, *g_end = at.data() + g1;
         int best = 0;
-        for (const Corner &k : g) best = std::max(best, k.trust);
+        for (const Corner *k = g; k < g_end; k++) best = std::max(best, k->trust);
         xs.clear(), ys.clear(), zs.clear(), ws.clear();
-        for (const Corner &k : g)
-            if (k.trust == best) {
-                xs.push_back(k.dx), ys.push_back(k.dy);
-                if (s.polys[k.poly].has_depth) zs.push_back(k.dz), ws.push_back(k.dw);
+        for (const Corner *k = g; k < g_end; k++)
+            if (k->trust == best) {
+                xs.push_back(k->dx), ys.push_back(k->dy);
+                if (s.polys[k->poly].has_depth) zs.push_back(k->dz), ws.push_back(k->dw);
             }
         int32_t dx = median(xs), dy = median(ys);
         // and as deep: one corner's depth before is the other's. Not on the screen's edge:
@@ -609,7 +648,8 @@ void weld(Scene &s) {
         // surfaces part (a wall and a curtain before it, the sides of a pillar).
         bool deep = !zs.empty() && !edges(s.polys[g[0].poly].v[g[0].vert]);
         int32_t dz = deep ? median(zs) : 0, dw = deep ? median(ws) : 0;
-        for (const Corner &k : g) {
+        for (size_t q = g0; q < g1; q++) {
+            const Corner &k = at[q];
             Poly &c = s.polys[k.poly];
             const Vertex &x = c.v[k.vert];
             if (deep && c.has_depth) {
@@ -643,7 +683,8 @@ void weld(Scene &s) {
 void pair_scenes(const Scene &prev, Scene &cur) {
     long np = (long)prev.polys.size(), nc = (long)cur.polys.size();
     unsigned paired = 0, moved = 0;
-    auto alike = [&](long i, long j) { return prev.polys[i].sig == cur.polys[j].sig; };
+    const std::vector<Brief> pb = briefs(prev), cb = briefs(cur);
+    auto alike = [&](long i, long j) { return pb[(size_t)i].sig == cb[(size_t)j].sig; };
     std::vector<long> with;
     cur.usable = false;
     if (!align(np, nc, alike, kMaxEdits, with)) return;
@@ -696,11 +737,18 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         auto cell = [](uint64_t sig, int32_t cx, int32_t cy) { return mix(sig, (uint64_t)(uint32_t)cx << 32 | (uint32_t)cy); };
         std::vector<int32_t> pcx((size_t)np), pcy((size_t)np);
         std::unordered_map<uint64_t, std::vector<long>> grid;   // prev's whole polygons by signature and 4-pixel cell
+        // and a bit for each cell held, by its key: most cells looked in hold nothing alike,
+        // and a bit says so sooner than the map
+        constexpr uint64_t kCellBits = 1 << 18;
+        std::vector<uint64_t> held(kCellBits / 64, 0);
+        auto bit = [](uint64_t key) { return (key ^ key >> 32) & (kCellBits - 1); };
         for (long i = 0; i < np; i++) {
             const Poly &p = prev.polys[i];
             if (p.clipped || p.p.NumVertices < 3 || p.p.NumVertices > 10) continue;
             middle(p, pcx[i], pcy[i]);
-            grid[cell(p.sig, pcx[i] >> 6, pcy[i] >> 6)].push_back(i);
+            uint64_t key = cell(p.sig, pcx[i] >> 6, pcy[i] >> 6), b = bit(key);
+            grid[key].push_back(i);
+            held[b >> 6] |= 1ull << (b & 63);
         }
         struct Mine {
             long j;
@@ -723,9 +771,12 @@ void pair_scenes(const Scene &prev, Scene &cur) {
             int best = kTight + 1;
             for (int32_t cy = ey - 1; cy <= ey + 1; cy++)
                 for (int32_t cx = ex - 1; cx <= ex + 1; cx++) {
-                    auto found = grid.find(cell(c.sig, cx, cy));
+                    uint64_t key = cell(cb[(size_t)k.j].sig, cx, cy), b = bit(key);
+                    if (!(held[b >> 6] >> (b & 63) & 1)) continue;
+                    auto found = grid.find(key);
                     if (found == grid.end()) continue;
                     for (long i : found->second) {
+                        if (far_apart(cb[(size_t)k.j], pb[(size_t)i], mx, my, best - 1)) continue;   // no better than best
                         uint32_t rot;
                         int avg;
                         int res = residual(c, prev.polys[i], mx, my, rot, avg);
@@ -824,7 +875,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     std::vector<int32_t> mvx((size_t)nc), mvy((size_t)nc);
     for (long j = 0; j < nc; j++) mo.at(cur.polys[j], mvx[j], mvy[j]);
     auto along = [&](long i, long j) {
-        if (prev.polys[i].sig != cur.polys[j].sig) return false;
+        if (pb[(size_t)i].sig != cb[(size_t)j].sig || far_apart(cb[(size_t)j], pb[(size_t)i], mvx[j], mvy[j], kAlong)) return false;
         uint32_t rot;
         int avg;
         return residual(cur.polys[j], prev.polys[i], mvx[j], mvy[j], rot, avg) <= kAlong;
@@ -926,7 +977,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         int best_avg = kLoose + 1;
         uint32_t best_rot = 0;
         for (long i : found->second) {
-            if (used[i]) continue;
+            if (used[i] || far_apart(cb[(size_t)j], pb[(size_t)i], mvx[j], mvy[j], kAlong)) continue;
             uint32_t rot;
             int avg;
             if (residual(c, prev.polys[i], mvx[j], mvy[j], rot, avg) > kAlong) continue;
@@ -1004,6 +1055,21 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         c.how = kMovedClipped;
         moved++;
     }
+    // the paired polygons' own vertices, boxed: most polygons around lie far from a vertex (below)
+    struct Box {
+        int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    };
+    std::vector<Box> boxes((size_t)nc);
+    for (long i = 0; i < nc; i++) {
+        const Poly &q = cur.polys[i];
+        if (q.how != kPairedInOrder && q.how != kPairedLoose) continue;
+        Box &b = boxes[(size_t)i];
+        for (uint32_t u = 0; u < q.p.NumVertices; u++) {
+            if (q.v[u].Clipped) continue;
+            b.x0 = std::min(b.x0, q.v[u].HiresPosition[0]), b.x1 = std::max(b.x1, q.v[u].HiresPosition[0]);
+            b.y0 = std::min(b.y0, q.v[u].HiresPosition[1]), b.y1 = std::max(b.y1, q.v[u].HiresPosition[1]);
+        }
+    }
     // The rest move like the paired vertices nearest to theirs among the polygons around
     // them in the game's order (of the same model, mostly): the median of the nearest few,
     // so that one wrong pair does not carry them off, or like their region when even that
@@ -1024,7 +1090,10 @@ void pair_scenes(const Scene &prev, Scene &cur) {
                 int32_t x, y, z, w;
             } donor[kDonors];
             int k = 0;
+            int32_t vx = c.v[v].HiresPosition[0], vy = c.v[v].HiresPosition[1];
             for (long i = lo; i < hi; i++) {
+                const Box &b = boxes[(size_t)i];   // empty but for paired ones
+                if (b.x0 > b.x1 || std::max({0, b.x0 - vx, vx - b.x1}) + std::max({0, b.y0 - vy, vy - b.y1}) > kNearVertex) continue;
                 const Poly &q = cur.polys[i];
                 if (q.how != kPairedInOrder && q.how != kPairedLoose) continue;   // paired ones only...
                 for (uint32_t u = 0; u < q.p.NumVertices; u++) {
@@ -1225,6 +1294,7 @@ void match_matrices(const Scene &prev, Scene &cur) {
     cur.mtx_prev.assign(nm, -1);
     if (!nm || prev.mtx.empty()) return;
     std::unordered_map<uint64_t, std::vector<uint32_t>> where;   // prev's vertices: the matrices sent with
+    where.reserve(prev.polys.size() * 4);
     for (const Poly &p : prev.polys)
         for (uint32_t v = 0; v < p.p.NumSent; v++) {
             uint32_t b = p.sent_mtx[v];
@@ -1342,6 +1412,7 @@ void reproject(const Scene &prev, Scene &cur) {
     // of a beach) each in turn, as the game sends them
     std::unordered_map<uint64_t, std::vector<long>> before;
     std::unordered_map<uint64_t, char> sent_before;    // prev's vertices, by key and matrix
+    before.reserve((size_t)np), sent_before.reserve((size_t)np * 4);   // (only looked up: sized once)
     std::vector<char> logged((size_t)np, 0);
     for (long i = 0; i < np; i++) {
         const Poly &p = prev.polys[i];
@@ -1354,6 +1425,7 @@ void reproject(const Scene &prev, Scene &cur) {
     }
     std::unordered_map<uint64_t, char> placed_now;   // cur's polygons by place_key
     std::unordered_map<uint64_t, size_t> alike;      // cur's so far, by poly_key
+    placed_now.reserve((size_t)nc), alike.reserve((size_t)nc);
     std::vector<std::array<uint32_t, 4>> m((size_t)nc);
     std::vector<long> same((size_t)nc, -1), again((size_t)np, -1);   // the same polygon in the other scene
     std::vector<char> known((size_t)nc, 0), shown((size_t)np, 0);   // shown: a polygon of cur stands for it
@@ -1389,6 +1461,7 @@ void reproject(const Scene &prev, Scene &cur) {
         int32_t pos[4];
     };
     std::unordered_map<uint64_t, Was> was_at;   // by model position and cur's matrix
+    was_at.reserve((size_t)nc * 4);
     for (long j = 0; j < nc; j++) {
         const Poly &c = cur.polys[j];
         if (!known[j]) continue;
@@ -1804,17 +1877,37 @@ struct NoPixelBuffers {
     }
 };
 
+// The pairing of a new scene with the one before (pair_scenes, match_matrices, reproject: a
+// few ms, more on a slow processor with a thousand polygons) goes on a thread of its own
+// while the game goes on to its next frame. The frame the scene came on shows the scene
+// before as it was (t 0: nothing of the pairing), and the first frame that needs it comes
+// after: at 60 Hz the next emulated frame, on a faster display one in between a few ms
+// later. What reads the pairing waits for it (settle). Joined before the scenes go at exit.
+struct Pairing {
+    std::thread thread;
+    bool usable_before = false;   // the pair before was usable: what interp_active goes by meanwhile
+    bool pending() const { return thread.joinable(); }
+    void settle() {
+        if (thread.joinable()) thread.join();
+    }
+    ~Pairing() { settle(); }
+} g_pairing;
+
 }  // namespace
 
 bool interp_available(Machine &m) { return g_cfg.smooth_3d && compute(m) != nullptr; }
 
 bool interp_active(Machine &m) {
     // a scene that comes late holds meanwhile (as in the game); one that does not come for
-    // half a second (2D screens) ends it
-    return g_cur->valid && g_prev->valid && g_cur->usable && interp_available(m) && m.NumFrames < g_cur->frame + 30;
+    // half a second (2D screens) ends it. While a new one is being paired, as the pair before
+    // was: the first frame that needs the pairing waits for it, and shows the frame as it
+    // came if the pair is not usable after all.
+    bool usable = g_pairing.pending() ? g_pairing.usable_before : g_cur->usable;
+    return g_cur->valid && g_prev->valid && usable && interp_available(m) && m.NumFrames < g_cur->frame + 30;
 }
 
 void interp_reset() {
+    g_pairing.settle();
     g_scenes[0].valid = g_scenes[1].valid = false;
     g_scenes[0].usable = g_scenes[1].usable = false;
     g_hash = 0;
@@ -1833,23 +1926,30 @@ void interp_frame(Machine &m) {
     uint64_t h = scene_hash(g3);
     if (h == g_hash && g_cur->valid) return;
     g_hash = h;
+    g_pairing.settle();
     std::swap(g_prev, g_cur);
     auto t0 = std::chrono::steady_clock::now();
-    take(*g_cur, g3, m.NumFrames);
+    take(*g_cur, g3, m.NumFrames);   // now: melonDS's polygons are the next scene's soon
     g_stats.scenes++;
-    if (g_prev->valid) {
-        pair_scenes(*g_prev, *g_cur);
-        match_matrices(*g_prev, *g_cur);
-        reproject(*g_prev, *g_cur);
-        if (g_cur->usable) g_stats.usable++;
+    if (!g_prev->valid) {
+        g_stats.pair_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        return;
     }
-    g_stats.pair_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    g_pairing.usable_before = g_prev->usable;
+    Scene *prev = g_prev, *cur = g_cur;
+    g_pairing.thread = std::thread([prev, cur, t0] {
+        pair_scenes(*prev, *cur);
+        match_matrices(*prev, *cur);
+        reproject(*prev, *cur);
+        if (cur->usable) g_stats.usable++;
+        g_stats.pair_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    });
 }
 
 void interp_prepare(Machine &m, double frac, bool draw_t0) {
     g_extra = false;
     melonDS::ComputeRenderer *r = compute(m);
-    if (!r || !g_cfg.smooth_3d || !g_cur->valid || !g_prev->valid || !g_cur->usable) return;
+    if (!r || !g_cfg.smooth_3d || !g_cur->valid || !g_prev->valid) return;
     // the new scene shows in full when the next is due (as many frames after it as it came
     // after the previous one); until then, part of the way. frac: from this emulated frame
     // (0) to the next (1), or back towards the one before (-1)
@@ -1859,6 +1959,8 @@ void interp_prepare(Machine &m, double frac, bool draw_t0) {
     // came, the current one (t 1) after that
     double own = m.NumFrames == g_cur->frame ? 0.0 : 1.0;
     if (std::fabs(t - own) <= 0.004 && !draw_t0) return;
+    g_pairing.settle();   // a frame in between: the pairing is needed now
+    if (!g_cur->usable) return;
     float tf = (float)t;
     if (g_drawn_frame != m.NumFrames || std::fabs(g_drawn_t - tf) > 0.002f) {
         auto t0 = std::chrono::steady_clock::now();
@@ -1876,6 +1978,7 @@ void interp_prepare(Machine &m, double frac, bool draw_t0) {
 bool interp_extra_output() { return g_extra; }
 
 InterpStats interp_stats() {
+    g_pairing.settle();
     InterpStats s = g_stats;
     g_stats = InterpStats();
     return s;
