@@ -118,6 +118,7 @@ struct Poly {
     bool sent_way;
     int32_t sent_pos[4][4], sent_col[4][3];
     int16_t sent_tc[4][2];
+    uint8_t sent_alpha;   // its polygon's alpha then (Attr bits 16-20)
 };
 
 enum : uint8_t { kUnplaced, kPairedInOrder, kPairedLoose, kMovedClipped, kMovedNear, kKeptShape };   // Poly::how
@@ -1262,13 +1263,24 @@ void match_matrices(const Scene &prev, Scene &cur) {
     }
     std::vector<std::vector<std::pair<uint32_t, int>>> cand(nm);
     for (auto &e : votes) cand[e.first >> 32].push_back({(uint32_t)e.first, e.second});
+    // a model the game shapes anew each time (the bed of the track under the train, its
+    // height going with the ground) has few vertices where they were: its polygons paired
+    // in the game's order tell its matrix then
+    for (auto &e : in_order)
+        if (!votes.count(e.first)) cand[e.first >> 32].push_back({(uint32_t)e.first, 0});
     // those borne out by the pairs first, then the rest, each with one no other took (a
     // bush come into view since, with nothing in the game's order to go by, is no other's)
     std::vector<int> top((size_t)nm, 0), top_order((size_t)nm, 0);
-    std::vector<char> taken(prev.mtx.size(), 0);
+    std::vector<char> ok((size_t)nm, 0), taken(prev.mtx.size(), 0);
     for (size_t a = 0; a < nm; a++) {
-        for (auto &e : cand[a]) top[a] = std::max(top[a], e.second);
-        if (!top[a] || top[a] < std::min(3, count[a])) top[a] = 0;
+        int need = std::min(3, count[a]), order = 0;
+        for (auto &e : cand[a]) {
+            top[a] = std::max(top[a], e.second);
+            auto f = in_order.find((uint64_t)a << 32 | e.first);
+            if (f != in_order.end()) order = std::max(order, f->second);
+        }
+        ok[a] = need > 0 && (top[a] >= need || order >= need);
+        if (!ok[a]) continue;
         for (auto &e : cand[a]) {
             auto f = in_order.find((uint64_t)a << 32 | e.first);
             if (e.second * 2 >= top[a] && f != in_order.end()) top_order[a] = std::max(top_order[a], f->second);
@@ -1276,7 +1288,7 @@ void match_matrices(const Scene &prev, Scene &cur) {
     }
     for (int pass = 0; pass < 2; pass++)
         for (size_t a = 0; a < nm; a++) {
-            if (!top[a] || (pass == 0) != (top_order[a] > 0)) continue;
+            if (!ok[a] || (pass == 0) != (top_order[a] > 0)) continue;
             int64_t best = kMaxMove + 1;
             for (auto &e : cand[a]) {
                 if (e.second * 2 < top[a] || (pass == 1 && taken[e.first])) continue;
@@ -1317,7 +1329,18 @@ void reproject(const Scene &prev, Scene &cur) {
         for (uint32_t v = 0; v < c.p.NumSent; v++) h = mix(mix(h, sent_key(c, v)), m[v]);
         return h;
     };
-    std::unordered_map<uint64_t, long> before;         // prev's polygons
+    auto place_key = [](const Poly &c, const uint32_t *m) {   // the same, but for its texture and attributes
+        uint64_t h = c.p.NumSent;
+        for (uint32_t v = 0; v < c.p.NumSent; v++) {
+            const Vertex &x = c.p.Sent[v];
+            h = mix(mix(h, (uint64_t)(uint16_t)x.ModelPos[0] | (uint64_t)(uint16_t)x.ModelPos[1] << 16 |
+                                (uint64_t)(uint16_t)x.ModelPos[2] << 32), m[v]);
+        }
+        return h;
+    };
+    // prev's polygons; alike ones (a surface drawn twice, with other alphas: the wet sand
+    // of a beach) each in turn, as the game sends them
+    std::unordered_map<uint64_t, std::vector<long>> before;
     std::unordered_map<uint64_t, char> sent_before;    // prev's vertices, by key and matrix
     std::vector<char> logged((size_t)np, 0);
     for (long i = 0; i < np; i++) {
@@ -1327,14 +1350,15 @@ void reproject(const Scene &prev, Scene &cur) {
             if (p.sent_mtx[v] == ~0u) ok = false;
             else sent_before.emplace(mix(sent_key(p, v), p.sent_mtx[v]), 1);
         }
-        if (ok) before.emplace(poly_key(p, p.sent_mtx), i), logged[(size_t)i] = 1;
+        if (ok) before[poly_key(p, p.sent_mtx)].push_back(i), logged[(size_t)i] = 1;
     }
+    std::unordered_map<uint64_t, char> placed_now;   // cur's polygons by place_key
+    std::unordered_map<uint64_t, size_t> alike;      // cur's so far, by poly_key
     std::vector<std::array<uint32_t, 4>> m((size_t)nc);
     std::vector<long> same((size_t)nc, -1), again((size_t)np, -1);   // the same polygon in the other scene
-    std::vector<char> known((size_t)nc, 0), was_paired((size_t)np, 0);
+    std::vector<char> known((size_t)nc, 0), shown((size_t)np, 0);   // shown: a polygon of cur stands for it
     for (long j = 0; j < nc; j++) {
         const Poly &c = cur.polys[j];
-        if (c.pair >= 0) was_paired[(size_t)c.pair] = 1;
         uint32_t n = c.p.NumSent;
         bool ok = n >= 3;
         for (uint32_t v = 0; v < n && ok; v++) {
@@ -1343,8 +1367,11 @@ void reproject(const Scene &prev, Scene &cur) {
         }
         if (!ok) continue;
         known[j] = 1;
-        auto f = before.find(poly_key(c, m[j].data()));
-        if (f != before.end()) same[j] = f->second, again[(size_t)f->second] = j;
+        placed_now.emplace(place_key(c, m[j].data()), 1);
+        uint64_t key = poly_key(c, m[j].data());
+        auto f = before.find(key);
+        size_t k = alike[key]++;
+        if (f != before.end() && k < f->second.size()) same[j] = f->second[k], again[(size_t)same[j]] = j;
     }
     // the pair of c, when it is the same polygon as sent (as many vertices, with the matrices
     // c's became)
@@ -1381,9 +1408,13 @@ void reproject(const Scene &prev, Scene &cur) {
     }
     for (long j = 0; j < nc; j++) {
         Poly &c = cur.polys[j];
-        if (!known[j]) continue;
+        if (!known[j]) {
+            if (c.pair >= 0) shown[(size_t)c.pair] = 1;   // on the older way, from its pair
+            continue;
+        }
         uint32_t n = c.p.NumSent;
         const Poly *was = same[j] >= 0 ? &prev.polys[same[j]] : sent_pair(j);
+        if (was) shown[(size_t)(was - prev.polys.data())] = 1;
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &x = c.p.Sent[v], *q = was ? &was->p.Sent[v] : &x;
             const Was &w = was_at[mix(sent_key(c, v), c.sent_mtx[v])];
@@ -1391,6 +1422,7 @@ void reproject(const Scene &prev, Scene &cur) {
             std::copy(q->Color, q->Color + 3, c.sent_col[v]);
             std::copy(q->TexCoords, q->TexCoords + 2, c.sent_tc[v]);
         }
+        c.sent_alpha = (uint8_t)((was ? was->p.Attr : c.p.Attr) >> 16 & 31);
         c.sent_way = true;
         g_stats.exact++;
     }
@@ -1399,8 +1431,11 @@ void reproject(const Scene &prev, Scene &cur) {
     // where they were going (their vertices with the matrices now), until turned away or
     // out of view: else a character turning round shows holes, and a strip along the screen's
     // edge where the picture leaves it shows nothing. Each is drawn after the polygon sent
-    // before it that is sent again (of its model, mostly). Not one paired with a polygon of
-    // cur (its vertices moved by the game), nor any after what looks like another scene.
+    // before it that is sent again (of its model, mostly). Not one a polygon of cur stands
+    // for (taking its vertices as the game moved them, or paired with it on the older way),
+    // nor any after what looks like another scene. A loose pair the older way made, with a
+    // polygon that is another one sent again, stands for nothing: the body of an octorok
+    // gone off the screen's edge would not show on the way, and what lies inside would.
     std::vector<int32_t> inv(prev.mtx.size(), -1);   // prev's matrices: cur's they became (-2: several)
     for (size_t a = 0; a < cur.mtx.size(); a++) {
         int32_t b = cur.mtx_prev[a];
@@ -1417,7 +1452,8 @@ void reproject(const Scene &prev, Scene &cur) {
             continue;
         }
         uint32_t n = p.p.NumSent;
-        bool ok = !was_paired[(size_t)i];
+        // not one whose place a polygon of cur took with another texture (eyes that blink)
+        bool ok = !shown[(size_t)i] && !placed_now.count(place_key(p, p.sent_mtx));
         for (uint32_t v = 0; v < n && ok; v++) ok = inv[p.sent_mtx[v]] >= 0;
         if (!ok) continue;
         cur.gone.push_back({last, p});
@@ -1429,6 +1465,7 @@ void reproject(const Scene &prev, Scene &cur) {
             std::copy(x.TexCoords, x.TexCoords + 2, g.sent_tc[v]);
             transform(cur.mtx[(size_t)inv[p.sent_mtx[v]]], x.ModelPos, g.p.Sent[v].Position);
         }
+        g.sent_alpha = (uint8_t)(p.p.Attr >> 16 & 31);
         g.sent_way = true;
     }
     if ((long)cur.gone.size() * 2 > nc) cur.gone.clear();
@@ -1630,6 +1667,9 @@ bool rebuild(const Poly &c, float t, Polygon &o, Vertex *verts) {
     if (m < 1 || m > 10) return false;
     o = c.p;
     o.FacingView = dot <= 0;
+    // a fading polygon (sparkles, smoke) fades on the way, while it stays translucent
+    uint32_t a0 = c.sent_alpha, a1 = c.p.Attr >> 16 & 31;
+    if (a0 != a1 && a0 && a0 < 31 && a1 && a1 < 31) o.Attr = (o.Attr & ~(31u << 16)) | (uint32_t)lerp((int32_t)a0, (int32_t)a1, t) << 16;
     o.NumVertices = (uint32_t)m;
     for (int v = 0; v < m; v++) {
         to_screen(in[v], c.p.SentViewport);
