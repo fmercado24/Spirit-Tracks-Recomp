@@ -29,7 +29,8 @@
 // place differently); and corners that polygons share (one place, one depth) are given
 // one movement and one change of depth, so neighbours paired in different ways do not
 // open cracks between them or come out in front of each other. Corners clipping made on
-// the screen's edges slide along them, and take the depth of the surface's point under
+// the screen's edges slide along them without leaving them, and take the depth (and, for
+// a polygon nearly gone off the screen, the texture place) of the surface's point under
 // them (DepthPlane): a path lies just over the ground, and the ground cut by the screen's
 // edges must come nearer as the path does, or the path sinks under it on the way.
 //
@@ -330,8 +331,9 @@ int residual(const Poly &c, const Poly &p, int32_t mx, int32_t my, uint32_t &rot
     return best;
 }
 
-// How deep a polygon's surface lies all over the screen in the current scene: z/w and 1/w
-// go linearly across the picture of a flat polygon (fitted to its corners).
+// How deep a polygon's surface lies all over the screen in the current scene, and which
+// place of its texture is where: z/w, 1/w and the texture coordinates over w go linearly
+// across the picture of a flat polygon (fitted to its corners).
 // A corner that slides along the screen's edge (made by clipping) is another point of the
 // surface in each scene: while the polygon moved (mx, my), it moved only along the edge,
 // so the point under it at the start is the one now as far from it as the edge held it
@@ -339,14 +341,15 @@ int residual(const Poly &c, const Poly &p, int32_t mx, int32_t my, uint32_t &rot
 // as deep as the corner is now, a big floor polygon cut by the edge does not come nearer
 // as the floor around it does, and a path drawn just over it sinks under it on the way.
 struct DepthPlane {
-    bool ok = false;
+    bool ok = false, flat = false;                 // flat: the texture lies on the plane (a quad's may bend)
     double ox = 0, oy = 0, f[3] = {}, g[3] = {};   // z/w and 1/w = [0] x + [1] y + [2], in pixels from (ox, oy)
+    double h[2][3] = {};                           // and s/w, t/w
 
     explicit DepthPlane(const Poly &c) {
         uint32_t n = c.p.NumVertices;
         if (n < 3 || n > 10) return;
         ox = c.v[0].HiresPosition[0] / 16.0, oy = c.v[0].HiresPosition[1] / 16.0;
-        double m[3][3] = {}, bf[3] = {}, bg[3] = {};
+        double m[3][3] = {}, bf[3] = {}, bg[3] = {}, bh[2][3] = {};
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &a = c.v[v];
             if (a.Position[3] <= 0) return;
@@ -355,6 +358,7 @@ struct DepthPlane {
             for (int i = 0; i < 3; i++) {
                 for (int k = 0; k < 3; k++) m[i][k] += r[i] * r[k];
                 bf[i] += r[i] * fv, bg[i] += r[i] * gv;
+                for (int k = 0; k < 2; k++) bh[k][i] += r[i] * a.TexCoords[k] * gv;
             }
         }
         auto det3 = [](const double (&a)[3][3]) {
@@ -364,20 +368,31 @@ struct DepthPlane {
         double d = det3(m);
         if (d < 1.0) return;   // seen edge-on (under about a square pixel)
         for (int i = 0; i < 3; i++) {
-            double mf[3][3], mg[3][3];
+            double mf[3][3], mg[3][3], mh[2][3][3];
             for (int r = 0; r < 3; r++)
-                for (int k = 0; k < 3; k++) mf[r][k] = k == i ? bf[r] : m[r][k], mg[r][k] = k == i ? bg[r] : m[r][k];
+                for (int k = 0; k < 3; k++) {
+                    mf[r][k] = k == i ? bf[r] : m[r][k], mg[r][k] = k == i ? bg[r] : m[r][k];
+                    for (int q = 0; q < 2; q++) mh[q][r][k] = k == i ? bh[q][r] : m[r][k];
+                }
             f[i] = det3(mf) / d, g[i] = det3(mg) / d;
+            for (int q = 0; q < 2; q++) h[q][i] = det3(mh[q]) / d;
         }
-        ok = true;
+        ok = flat = true;
+        for (uint32_t v = 0; v < n; v++) {   // every corner's texture place within a texel of the plane's
+            const Vertex &a = c.v[v];
+            double x = a.HiresPosition[0] / 16.0 - ox, y = a.HiresPosition[1] / 16.0 - oy, gv = g[0] * x + g[1] * y + g[2];
+            for (int q = 0; q < 2 && gv > 0; q++)
+                if (std::abs((h[q][0] * x + h[q][1] * y + h[q][2]) / gv - a.TexCoords[q]) > 16) flat = false;
+            if (gv <= 0) flat = false;
+        }
     }
 
     // (Position[2], Position[3]) of the surface at a's place moved by (mx, my) (1/16
-    // pixels); a's own where that is not sound. From a's own depth, by how the depth goes
-    // across the polygon: one not quite flat (a cloth, a quad bent a little) lies off the
-    // fitted plane at its corners.
-    void at(const Vertex &a, int32_t mx, int32_t my, int32_t &z, int32_t &w) const {
-        z = a.Position[2], w = a.Position[3];
+    // pixels), and its TexCoords (tc); a's own where that is not sound. From a's own, by
+    // how they go across the polygon: one not quite flat (a cloth, a quad bent a little)
+    // lies off the fitted plane at its corners.
+    void at(const Vertex &a, int32_t mx, int32_t my, int32_t &z, int32_t &w, int32_t *tc) const {
+        z = a.Position[2], w = a.Position[3], tc[0] = a.TexCoords[0], tc[1] = a.TexCoords[1];
         if (!ok || (!mx && !my) || w <= 0) return;
         double px = mx / 16.0, py = my / 16.0;
         double gv = 1.0 / w + g[0] * px + g[1] * py;
@@ -386,8 +401,48 @@ struct DepthPlane {
         // a few pixels away on a surface not seen edge-on: not far from a's own
         if (std::abs(wv - w) > std::abs((double)w) / 4 + 16 || std::abs(zv - z) > std::abs((double)w) / 4 + 16) return;
         z = (int32_t)std::lround(zv), w = (int32_t)std::lround(wv);
+        for (int k = 0; k < 2 && flat; k++) {
+            double sv = ((double)a.TexCoords[k] / a.Position[3] + h[k][0] * px + h[k][1] * py) * wv;
+            if (std::abs(sv) < 32767) tc[k] = (int32_t)std::lround(sv);
+        }
     }
 };
+
+// The texture place of a corner of c on the screen's edge at the start: the surface's
+// point under it (tc, from DepthPlane) where the polygon went further away from that edge
+// than any of its own corners lies from it now (hx, hy: how far the edge held the corner
+// back; across the edge only, as sliding along it is no holding back: a palm's trunk cut
+// by the side edge, its texture a narrow strip, takes texels beyond the strip from the
+// plane). Its place now would squeeze what showed of the texture before into the sliver
+// left on the screen (the band of a tapestry the top edge cuts). Else its place now: the
+// fitted plane goes by the polygon's corners, and a movement or a bend a little off shows
+// as a texel too many or too few along the edge. Kept within the texture its corners span
+// (and its pair's, p): a polygon not yet on the edge at the start (the whole of a trunk's
+// face in view) has no surface there, and the plane goes on into texels beyond it.
+void edge_texture(const Poly &c, const Poly *p, const Vertex &a, int32_t hx, int32_t hy, int32_t *tc) {
+    int e = edges(a);
+    int32_t rx = 0, ry = 0;   // how far its own corners reach into the screen from the edge
+    for (uint32_t v = 0; v < c.p.NumVertices; v++) {
+        const Vertex &b = c.v[v];
+        if (b.Clipped) continue;
+        if (e & 1) rx = std::max(rx, b.HiresPosition[0]);
+        if (e & 2) rx = std::max(rx, 256 * 16 - b.HiresPosition[0]);
+        if (e & 4) ry = std::max(ry, b.HiresPosition[1]);
+        if (e & 8) ry = std::max(ry, 192 * 16 - b.HiresPosition[1]);
+    }
+    bool gone_x = (e & 3) && std::abs(hx) > rx, gone_y = (e & 12) && std::abs(hy) > ry;
+    if (!gone_x && !gone_y) {
+        tc[0] = a.TexCoords[0], tc[1] = a.TexCoords[1];
+        return;
+    }
+    for (int k = 0; k < 2; k++) {
+        int32_t lo = INT32_MAX, hi = INT32_MIN;
+        for (const Poly *q : {&c, p})
+            for (uint32_t v = 0; q && v < q->p.NumVertices; v++)
+                lo = std::min(lo, (int32_t)q->v[v].TexCoords[k]), hi = std::max(hi, (int32_t)q->v[v].TexCoords[k]);
+        tc[k] = std::clamp(tc[k], lo, hi);
+    }
+}
 
 // A polygon without a pair, moved by (dx, dy) since the previous scene: where it was taken
 // to be. Vertices on the screen's edges (most of them put there by clipping) stay there
@@ -406,12 +461,13 @@ void set_moved(Poly &c, const int32_t *dx, const int32_t *dy, const int32_t *dz 
         c.prev_fx[v] = a.FinalPosition[0] - (mx >> 4);
         c.prev_fy[v] = a.FinalPosition[1] - (my >> 4);
         if (!dz) continue;
-        int32_t z, w;   // the surface's point under it at the start (DepthPlane)
-        plane.at(a, dx[v] - mx, dy[v] - my, z, w);
+        int32_t z, w, tc[2];   // the surface's point under it at the start (DepthPlane)
+        plane.at(a, dx[v] - mx, dy[v] - my, z, w, tc);
+        edge_texture(c, nullptr, a, dx[v] - mx, dy[v] - my, tc);
         c.prev_z[v] = z - dz[v];
         c.prev_w[v] = w - dw[v];
-        c.prev_tc[v][0] = a.TexCoords[0];
-        c.prev_tc[v][1] = a.TexCoords[1];
+        c.prev_tc[v][0] = tc[0];
+        c.prev_tc[v][1] = tc[1];
         for (int k = 0; k < 3; k++) c.prev_col[v][k] = a.FinalColor[k];
     }
     c.has_prev = true;
@@ -501,11 +557,18 @@ void weld(Scene &s) {
                 c.prev_z[k.vert] = x.Position[2] - dz;
                 c.prev_w[k.vert] = x.Position[3] - dw;
             }
-            if (k.dx == dx && k.dy == dy) continue;
-            c.prev_hx[k.vert] = x.HiresPosition[0] - dx;
-            c.prev_hy[k.vert] = x.HiresPosition[1] - dy;
-            c.prev_fx[k.vert] = x.FinalPosition[0] - (dx >> 4);
-            c.prev_fy[k.vert] = x.FinalPosition[1] - (dy >> 4);
+            // A corner clipping made stays on the screen's edge, and only slides along it with
+            // the others: where a polygon's own corner lies just on the edge (a wall's top
+            // edge on the screen's) and moves off it, the surface beyond it (the top of the
+            // wall, cut by the edge) spans the way between them. Taken off the edge too, it
+            // shrinks to a line, and what it covered shows black.
+            int e = x.Clipped ? edges(x) : 0;
+            int32_t mx = (e & 3) ? k.dx : dx, my = (e & 12) ? k.dy : dy;
+            if (k.dx == mx && k.dy == my) continue;
+            c.prev_hx[k.vert] = x.HiresPosition[0] - mx;
+            c.prev_hy[k.vert] = x.HiresPosition[1] - my;
+            c.prev_fx[k.vert] = x.FinalPosition[0] - (mx >> 4);
+            c.prev_fy[k.vert] = x.FinalPosition[1] - (my >> 4);
         }
     }
 }
@@ -713,10 +776,11 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     std::vector<long> no_own;   // pairs without a corner of their own in both scenes
     // A vertex clipping made (on the screen's edge) is another place of the surface in each
     // scene: what it was is where its surface was, moved as the polygon's own vertices
-    // moved (sliding along the edge), with the texture and colour it has now, and the depth
-    // of the surface there (DepthPlane). Taken from the pair's vertex, the texture between
-    // the two places shifts across the polygon on the way (a big floor polygon with one
-    // vertex of its own waves).
+    // moved (sliding along the edge), with the colour it has now, and the depth of the
+    // surface there (DepthPlane), and its texture place there where the polygon has nearly
+    // gone off the screen (edge_texture; else the one it has now). Taken from the pair's
+    // vertex, the texture between the two places shifts across the polygon on the way (a
+    // big floor polygon with one vertex of its own waves).
     auto take_pair = [&](long j, long i, uint32_t rot, int how) {
         Poly &c = cur.polys[j];
         c.how = (uint8_t)how;
@@ -756,15 +820,16 @@ void pair_scenes(const Scene &prev, Scene &cur) {
                 // as deep as the polygon's own corners went: off the edge (its own corner,
                 // paired with one clipping made) from where it is, on it from the surface's
                 // point under it at the start (DepthPlane)
-                int32_t z = a.Position[2], w = a.Position[3];
+                int32_t z = a.Position[2], w = a.Position[3], tc[2] = {a.TexCoords[0], a.TexCoords[1]};
                 if (e) {
                     if (!plane) plane.emplace(c);
-                    plane->at(a, odx - mx, ody - my, z, w);
+                    plane->at(a, odx - mx, ody - my, z, w, tc);
+                    edge_texture(c, &p, a, odx - mx, ody - my, tc);
                 }
                 c.prev_z[v] = z - odz;
                 c.prev_w[v] = w - odw;
-                c.prev_tc[v][0] = a.TexCoords[0];
-                c.prev_tc[v][1] = a.TexCoords[1];
+                c.prev_tc[v][0] = tc[0];
+                c.prev_tc[v][1] = tc[1];
                 for (int q3 = 0; q3 < 3; q3++) c.prev_col[v][q3] = a.FinalColor[q3];
                 continue;
             }
@@ -963,7 +1028,9 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     // both go each its own way: on the way its faces stretch into spikes, and what lies
     // inside (the inside of a cap) shows through where faces of the other scene are
     // missing. A small mesh (polygons joined by corners they share) with a quarter of its
-    // area or more without a pair keeps its new shape on the way, and so does the rest of
+    // area or more without a pair (moved with the paired corners near them; one clipping
+    // cut, placed as the one it was, is no turned face) keeps its new shape on the way,
+    // and so does the rest of
     // its model: the small meshes sent close to it that overlap it on the screen (a face
     // under a helmet). The model only moves and changes its depth, as one, as its paired
     // corners did on the whole (else as its region); its parts going each their own way,
@@ -984,7 +1051,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
             Mesh &m = parts[mesh[j]];
             int64_t w = weight(c);
             m.area += w, m.count++, m.lo = std::min(m.lo, j), m.hi = j;
-            if (c.how >= kMovedClipped) m.loose += w;
+            if (c.how == kMovedNear) m.loose += w;
             for (uint32_t v = 0; v < c.p.NumVertices; v++) {
                 const Vertex &a = c.v[v];
                 m.x0 = std::min(m.x0, a.HiresPosition[0]), m.x1 = std::max(m.x1, a.HiresPosition[0]);
@@ -1208,9 +1275,18 @@ void build(const Scene &s, float t) {
         }
         // turned over or bent on the way (seen edge-on), or stretched longer than it is in
         // either scene (its corners paired with places that do not belong together: a
-        // sliver across the picture): drawn where it is
+        // sliver across the picture): drawn where it is. One flat now (under a square pixel:
+        // the top of a wall whose edge lies just on the screen's, the rest of it beyond)
+        // turns as it lay before: it has no side now.
         bool convex_now, convex_then;
         int64_t now = shape(c.p.Vertices, nv, convex_now), then = shape(o.Vertices, nv, convex_then);
+        if (std::llabs(now) < 2 * 16 * 16) {
+            now = 0;
+            for (uint32_t v = 0; v < nv; v++) {
+                uint32_t u = (v + 1) % nv;
+                now += (int64_t)c.prev_hx[v] * c.prev_hy[u] - (int64_t)c.prev_hx[u] * c.prev_hy[v];
+            }
+        }
         if (nv >= 3 && ((now > 0) != (then > 0) || (now < 0) != (then < 0) || (convex_now && !convex_then) ||
                         stretched(c, o.Vertices, nv))) {
             for (uint32_t v = 0; v < nv; v++) verts[v] = c.v[v];
