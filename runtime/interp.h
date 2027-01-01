@@ -25,7 +25,7 @@ bool interp_active(Machine &m);
 void interp_reset();
 
 struct InterpStats {   // since the last call
-    unsigned scenes, usable, polygons, paired, moved, drawn;
+    unsigned scenes, usable, polygons, paired, moved, exact, gone, drawn;   // exact: worked out anew (reproject)
     double pair_ms, draw_ms;   // CPU time: taking in and pairing scenes, drawing frames in between
 };
 InterpStats interp_stats();

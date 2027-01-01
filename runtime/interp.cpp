@@ -2,37 +2,53 @@
 //
 // Spirit Tracks sends a new 3D scene every other DS frame (30 per second; the 2D, at 60).
 // Each new scene is kept here (its polygons and vertices, as melonDS hands them to the
-// renderer) and its polygons are paired with the previous scene's: the same attributes,
+// renderer), and the frames between it and the previous one are drawn with the 3D part
+// of the way: at 60 fps with the DS's own pace, more with fps_limit over 60 (frontend.cpp
+// shows frames between the emulated ones). The cost is up to one emulated frame (16.7 ms)
+// of delay on the 3D, which reaches each new scene once the next arrives.
+//
+// melonDS keeps, for this, every clip matrix the game sent vertices with, and each
+// polygon's vertices as they were sent: model position and matrix, before clipping
+// (GPU3D::LogMatrices, patches/melonDS-port.patch). The same model sent again has its
+// vertices at the same model positions, with another matrix if the camera or the model
+// moved. So each matrix of the new scene is matched with the one it was in the previous
+// scene (match_matrices), and where each vertex was follows exactly (reproject): the
+// scenery as the camera moves, a model that moves or turns, a character's limbs. On the
+// way, each polygon is worked out anew from its vertices as sent, part of the way in clip
+// coordinates: culled as it faces then, clipped by the screen's edges and put on the
+// screen as melonDS does (rebuild). What comes into view at the screen's edges, or turns
+// towards the camera, shows just as it would; and the previous scene's polygons the game
+// does not send again (faces that turned away, what left the screen) still show on the
+// way, until they turn away or leave.
+//
+// What has no matrix matched (something new, a model the game moves otherwise) goes the
+// older way: its polygons are paired with the previous scene's (the same attributes,
 // texture and number of vertices, close in the order the game sent them, and close on
-// screen. Between the two, frames are drawn with every paired vertex part of the way from
-// where it was to where it is (screen position, depth and W), so the 3D moves as smoothly
-// as the screen shows it: at 60 fps with the DS's own pace, more with fps_limit over 60
-// (frontend.cpp shows frames between the emulated ones). The cost is up to one emulated
-// frame (16.7 ms) of delay on the 3D, which reaches each new scene once the next arrives.
+// screen) and every paired vertex goes from where it was to where it is on the screen
+// (position, depth and W). A polygon clipped differently (another number of vertices)
+// moves with the nearest paired vertices around it (the rest of its model, the ground
+// around), and its depth changes as theirs did; one with nothing paired near (something
+// new) moves and changes its depth as its region of the screen did. A pair whose
+// corners' places in the texture disagree is two polygons (alike leaves of a palm), not
+// one. A small model that turns fast (a character turning round: many faces without a
+// pair, those with one going each its own way) keeps its new shape and only moves on the
+// way, as one. A scene with little in common with the previous one (a cut, a camera jump,
+// games that alternate the 3D between the screens) is shown as the game drew it, and so
+// is everything the game did not draw at 30 fps (menus, the 2D).
 //
-// What has no pair: a polygon clipped differently (other number of vertices) moves with
-// the nearest paired vertices around it (the rest of its model, the ground around), and
-// its depth changes as theirs did; one with nothing paired near (something new) moves and
-// changes its depth as its region of the screen did. A pair whose corners' places in the
-// texture disagree is two polygons (alike leaves of a palm), not one. A small model that
-// turns fast (a character turning round: many faces without a pair, those with one going
-// each its own way) keeps its new shape and only moves on the way, as one. A scene with
-// little in common with the previous one (a cut, a camera jump, games that alternate the
-// 3D between the screens) is shown as the game drew it, and so is everything the game did
-// not draw at 30 fps (menus, the 2D).
-//
-// Against tears while the camera moves: how the picture moved is measured region by
-// region (4x4), each region taking the movement most of its polygons bear out, near the
-// one it had before (runs of alike polygons paired one off, a wall's blocks or a cliff's
-// rows, and polygons coming into view at the screen's edge mislead the first measure);
-// each polygon goes by the regions' movements blended at where it is (a zoom moves every
-// place differently); and corners that polygons share (one place, one depth) are given
-// one movement and one change of depth, so neighbours paired in different ways do not
-// open cracks between them or come out in front of each other. Corners clipping made on
-// the screen's edges slide along them without leaving them, and take the depth (and, for
-// a polygon nearly gone off the screen, the texture place) of the surface's point under
-// them (DepthPlane): a path lies just over the ground, and the ground cut by the screen's
-// edges must come nearer as the path does, or the path sinks under it on the way.
+// Against tears while the camera moves, on that older way: how the picture moved is
+// measured region by region (4x4), each region taking the movement most of its polygons
+// bear out, near the one it had before (runs of alike polygons paired one off, a wall's
+// blocks or a cliff's rows, and polygons coming into view at the screen's edge mislead
+// the first measure); each polygon goes by the regions' movements blended at where it is
+// (a zoom moves every place differently); and corners that polygons share (one place,
+// one depth) are given one movement and one change of depth, so neighbours paired in
+// different ways do not open cracks between them or come out in front of each other.
+// Corners clipping made on the screen's edges slide along them without leaving them, and
+// take the depth (and, for a polygon nearly gone off the screen, the texture place) of
+// the surface's point under them (DepthPlane): a path lies just over the ground, and the
+// ground cut by the screen's edges must come nearer as the path does, or the path sinks
+// under it on the way.
 //
 // Only the compute renderer draws these frames: melonDS's ComputeRenderer::RenderExtraFrame
 // (patches/melonDS-port.patch) draws a polygon list into textures of its own, so the
@@ -42,6 +58,7 @@
 #include "interp.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -68,7 +85,7 @@ using melonDS::Vertex;
 constexpr long kMaxEdits = 600;       // polygons added and dropped beyond which it is another scene
 constexpr int kAlong = 10 * 16;       // the most a vertex of a pair moves otherwise than its region...
 constexpr int kLoose = 3 * 16;        // ...and on average, for pairs out of the game's order
-constexpr int kMaxMove = 48 * 16;     // the most a paired vertex moves between scenes (1/16 pixels)
+constexpr int kMaxMove = 48 * 16;     // the most a paired vertex (or a matrix's, on average) moves between scenes (1/16 pixels)
 constexpr int kTight = 4 * 16;        // how near a region's movement must take a polygon to an alike one
 constexpr size_t kMaxCand = 12;       // movements a region weighs
 constexpr int kNearVertex = 24 * 16;  // how near a paired vertex must be to lend its movement
@@ -92,6 +109,15 @@ struct Poly {
     int32_t prev_z[10], prev_w[10];     // Position[2], Position[3] (with has_depth)
     int16_t prev_tc[10][2];             // TexCoords, FinalColor (with has_depth): where clipping
     int32_t prev_col[10][3];            // cuts an edge, these change along with the position
+    long pair;          // the polygon of the previous scene it was paired with (-1: none)
+    // Its vertices as the game sent them (p.Sent: before clipping), each with the clip
+    // matrix it was sent with (Scene::mtx; ~0u: not known). With sent_way, where each was
+    // in the previous scene (clip coordinates: Position), its colour (Color) and texture
+    // place then: the polygon is worked out anew (clipped, put on the screen) on the way.
+    uint32_t sent_mtx[4];
+    bool sent_way;
+    int32_t sent_pos[4][4], sent_col[4][3];
+    int16_t sent_tc[4][2];
 };
 
 enum : uint8_t { kUnplaced, kPairedInOrder, kPairedLoose, kMovedClipped, kMovedNear, kKeptShape };   // Poly::how
@@ -105,6 +131,11 @@ struct Scene {
     bool has_motion = false;   // how the picture moved since the previous scene, region by region
     int32_t mdx[16], mdy[16];
     int32_t gdx, gdy;          // and as a whole
+    std::vector<std::array<int32_t, 16>> mtx;   // the clip matrices its vertices were sent with (alike ones once)
+    std::vector<int32_t> mtx_prev;              // for each, the previous scene's it was (-1: not found)
+    // the previous scene's polygons not sent again, on their way (reproject): each drawn
+    // after the polygon at that place in order (-1: before all)
+    std::vector<std::pair<long, Poly>> gone;
 };
 
 Scene g_scenes[2];
@@ -142,6 +173,25 @@ uint64_t scene_hash(const melonDS::GPU3D &g3) {
 
 void take(Scene &s, const melonDS::GPU3D &g3, uint32_t frame) {
     uint32_t n = g3.RenderNumPolygons;
+    // the matrices, alike ones once (the game loads the camera's again for each part of the
+    // scenery): ids, for each logged, its place in s.mtx
+    std::vector<uint32_t> ids(g3.RenderMtxLog.size());
+    {
+        s.mtx.clear();
+        std::unordered_map<uint64_t, std::vector<uint32_t>> seen;
+        for (size_t i = 0; i < ids.size(); i++) {
+            const std::array<int32_t, 16> &m = g3.RenderMtxLog[i];
+            uint64_t h = 1469598103934665603ull;
+            for (int32_t x : m) h = mix(h, (uint32_t)x);
+            std::vector<uint32_t> &same = seen[h];
+            uint32_t at = ~0u;
+            for (uint32_t k : same)
+                if (s.mtx[k] == m) at = k;
+            if (at == ~0u) at = (uint32_t)s.mtx.size(), s.mtx.push_back(m), same.push_back(at);
+            ids[i] = at;
+        }
+        s.mtx_prev.assign(s.mtx.size(), -1);
+    }
     // the order the game sent them in is their place in melonDS's polygon RAM
     std::vector<std::pair<const Polygon *, int>> sent(n);
     for (uint32_t i = 0; i < n; i++) sent[i] = {g3.RenderPolygonRAM[i], (int)i};
@@ -164,12 +214,20 @@ void take(Scene &s, const melonDS::GPU3D &g3, uint32_t frame) {
         d.sig = mix(d.kind, d.p.NumVertices);
         d.has_prev = d.has_depth = false;
         d.how = kUnplaced;
+        d.pair = -1;
+        d.sent_way = false;
+        if (d.p.NumSent > 4) d.p.NumSent = 0;
+        for (uint32_t v = 0; v < d.p.NumSent; v++) {
+            uint32_t id = d.p.Sent[v].MtxId;
+            d.sent_mtx[v] = id < ids.size() ? ids[id] : ~0u;
+        }
         s.order[sent[k].second] = (int)k;
     }
     s.frame = frame;
     s.valid = true;
     s.usable = false;
     s.has_motion = false;
+    s.gone.clear();
 }
 
 // The longest common subsequence of two lists (Myers' O((N+M)D) diff), items i of the
@@ -784,6 +842,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     auto take_pair = [&](long j, long i, uint32_t rot, int how) {
         Poly &c = cur.polys[j];
         c.how = (uint8_t)how;
+        c.pair = i;
         const Poly &p = prev.polys[i];
         used[i] = 1;
         uint32_t n = c.p.NumVertices;
@@ -1123,10 +1182,337 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     g_stats.polygons += (unsigned)nc;
     g_stats.paired += paired;
     g_stats.moved += moved;
-    if (cur.usable) g_stats.usable++;
+}
+
+
+// The clip coordinates of a vertex sent at q (model coordinates) with the clip matrix m, as
+// melonDS's SubmitVertex works them out
+void transform(const std::array<int32_t, 16> &m, const int16_t *q, int32_t *out) {
+    int64_t v[4] = {q[0], q[1], q[2], 0x1000};
+    for (int i = 0; i < 4; i++) out[i] = (int32_t)((v[0] * m[i] + v[1] * m[4 + i] + v[2] * m[8 + i] + v[3] * m[12 + i]) >> 12);
+}
+
+// Where clip coordinates pos come on the screen (1/16 pixels) by the viewport vp
+// (Polygon::SentViewport), off it too; false behind the eye
+bool project(const int32_t *pos, const uint16_t *vp, int64_t &x, int64_t &y) {
+    int64_t w = pos[3];
+    if (w <= 0) return false;
+    x = (((int64_t)pos[0] + w) * vp[2] << 4) / (w << 1) + ((int64_t)vp[0] << 4);
+    y = ((-(int64_t)pos[1] + w) * vp[3] << 4) / (w << 1) + ((int64_t)vp[1] << 4);
+    return true;
+}
+
+// A vertex as sent, by its model position and its polygon's kind: alike in two scenes, it
+// is the same vertex of the same model (or of another sent alike: the trees of a wood)
+uint64_t sent_key(const Poly &c, uint32_t v) {
+    const Vertex &x = c.p.Sent[v];
+    return mix(c.kind, (uint64_t)(uint16_t)x.ModelPos[0] | (uint64_t)(uint16_t)x.ModelPos[1] << 16 |
+                           (uint64_t)(uint16_t)x.ModelPos[2] << 32);
+}
+
+// Which matrix of prev each of cur's is: the same model sent again, with the camera or the
+// model moved (or a character's bone turned), has its vertices at the same model positions
+// with another matrix. So each matrix of cur is the one of prev most of its vertices were
+// sent with. Of alike models (several sent with vertices at the same positions: the
+// bushes of a field), the one the polygons paired in the game's order were sent with (the
+// game sends its models in the same order scene after scene: with the camera moving fast,
+// a bush can come nearer to where its neighbour was than to where it was), else the one
+// that moved them least. None that moved them over kMaxMove (a cut: the same scenery seen
+// from elsewhere).
+void match_matrices(const Scene &prev, Scene &cur) {
+    size_t nm = cur.mtx.size();
+    cur.mtx_prev.assign(nm, -1);
+    if (!nm || prev.mtx.empty()) return;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> where;   // prev's vertices: the matrices sent with
+    for (const Poly &p : prev.polys)
+        for (uint32_t v = 0; v < p.p.NumSent; v++) {
+            uint32_t b = p.sent_mtx[v];
+            if (b == ~0u) continue;
+            std::vector<uint32_t> &w = where[sent_key(p, v)];
+            if (w.size() < 64 && std::find(w.begin(), w.end(), b) == w.end()) w.push_back(b);
+        }
+    struct Sample {
+        int16_t q[3];
+        uint16_t vp[4];
+    };
+    std::vector<std::vector<Sample>> samples(nm);
+    std::vector<int> count(nm, 0);
+    std::unordered_map<uint64_t, int> votes;   // cur's matrix << 32 | prev's
+    for (const Poly &c : cur.polys)
+        for (uint32_t v = 0; v < c.p.NumSent; v++) {
+            uint32_t a = c.sent_mtx[v];
+            if (a == ~0u) continue;
+            count[a]++;
+            if (samples[a].size() < 16) {
+                Sample k;
+                std::copy(c.p.Sent[v].ModelPos, c.p.Sent[v].ModelPos + 3, k.q);
+                std::copy(c.p.SentViewport, c.p.SentViewport + 4, k.vp);
+                samples[a].push_back(k);
+            }
+            auto found = where.find(sent_key(c, v));
+            if (found == where.end()) continue;
+            for (uint32_t b : found->second) votes[(uint64_t)a << 32 | b]++;
+        }
+    std::unordered_map<uint64_t, int> in_order;   // the same, by the pairs in the game's order
+    for (const Poly &c : cur.polys) {
+        if (c.how != kPairedInOrder) continue;
+        const Poly &p = prev.polys[c.pair];
+        for (uint32_t v = 0; v < c.p.NumSent && v < p.p.NumSent; v++)
+            if (c.sent_mtx[v] != ~0u && p.sent_mtx[v] != ~0u) in_order[(uint64_t)c.sent_mtx[v] << 32 | p.sent_mtx[v]]++;
+    }
+    std::vector<std::vector<std::pair<uint32_t, int>>> cand(nm);
+    for (auto &e : votes) cand[e.first >> 32].push_back({(uint32_t)e.first, e.second});
+    // those borne out by the pairs first, then the rest, each with one no other took (a
+    // bush come into view since, with nothing in the game's order to go by, is no other's)
+    std::vector<int> top((size_t)nm, 0), top_order((size_t)nm, 0);
+    std::vector<char> taken(prev.mtx.size(), 0);
+    for (size_t a = 0; a < nm; a++) {
+        for (auto &e : cand[a]) top[a] = std::max(top[a], e.second);
+        if (!top[a] || top[a] < std::min(3, count[a])) top[a] = 0;
+        for (auto &e : cand[a]) {
+            auto f = in_order.find((uint64_t)a << 32 | e.first);
+            if (e.second * 2 >= top[a] && f != in_order.end()) top_order[a] = std::max(top_order[a], f->second);
+        }
+    }
+    for (int pass = 0; pass < 2; pass++)
+        for (size_t a = 0; a < nm; a++) {
+            if (!top[a] || (pass == 0) != (top_order[a] > 0)) continue;
+            int64_t best = kMaxMove + 1;
+            for (auto &e : cand[a]) {
+                if (e.second * 2 < top[a] || (pass == 1 && taken[e.first])) continue;
+                if (top_order[a]) {
+                    auto f = in_order.find((uint64_t)a << 32 | e.first);
+                    if (f == in_order.end() || f->second * 2 < top_order[a]) continue;
+                }
+                int64_t sum = 0, k = 0;
+                for (const Sample &x : samples[a]) {
+                    int32_t pa[4], pb[4];
+                    int64_t ax, ay, bx, by;
+                    transform(cur.mtx[a], x.q, pa), transform(prev.mtx[e.first], x.q, pb);
+                    if (!project(pa, x.vp, ax, ay) || !project(pb, x.vp, bx, by)) continue;
+                    sum += std::min<int64_t>(std::abs(ax - bx) + std::abs(ay - by), 1 << 20), k++;
+                }
+                if (k && sum / k < best) best = sum / k, cur.mtx_prev[a] = (int32_t)e.first;
+            }
+            if (cur.mtx_prev[a] >= 0) taken[(size_t)cur.mtx_prev[a]] = 1;
+        }
+}
+
+// Where the vertices of cur's polygons were, as sent, when their matrices are known in
+// both scenes. A vertex sent before (at the same model position, with the matrix its
+// own became) was at that position with the previous matrix: exact, for the scenery as
+// the camera moves, a model that moves or turns, a character's limbs. One the game moved
+// itself (a shadow's volume it shapes to the ground, sparks, smoke) was where the vertex
+// of the polygon paired with its own was (in the game's order before loose pairs); one
+// with neither is new, moved as its matrix did. Every polygon that shares a vertex (the
+// same model position and matrix) takes the same: a shadow's volume whose faces took
+// each its own would open, and show the ground through the shadow.
+// The colours and texture places of the same polygon then (by its kind, its vertices'
+// model positions and matrices; not by vertex: polygons that share one can give it each
+// its own colour, or its own texture place along a seam), else its pair's, else its own.
+void reproject(const Scene &prev, Scene &cur) {
+    long np = (long)prev.polys.size(), nc = (long)cur.polys.size();
+    auto poly_key = [](const Poly &c, const uint32_t *m) {   // m: its matrices, as prev numbers them
+        uint64_t h = c.kind;
+        for (uint32_t v = 0; v < c.p.NumSent; v++) h = mix(mix(h, sent_key(c, v)), m[v]);
+        return h;
+    };
+    std::unordered_map<uint64_t, long> before;         // prev's polygons
+    std::unordered_map<uint64_t, char> sent_before;    // prev's vertices, by key and matrix
+    std::vector<char> logged((size_t)np, 0);
+    for (long i = 0; i < np; i++) {
+        const Poly &p = prev.polys[i];
+        bool ok = p.p.NumSent >= 3;
+        for (uint32_t v = 0; v < p.p.NumSent; v++) {
+            if (p.sent_mtx[v] == ~0u) ok = false;
+            else sent_before.emplace(mix(sent_key(p, v), p.sent_mtx[v]), 1);
+        }
+        if (ok) before.emplace(poly_key(p, p.sent_mtx), i), logged[(size_t)i] = 1;
+    }
+    std::vector<std::array<uint32_t, 4>> m((size_t)nc);
+    std::vector<long> same((size_t)nc, -1), again((size_t)np, -1);   // the same polygon in the other scene
+    std::vector<char> known((size_t)nc, 0), was_paired((size_t)np, 0);
+    for (long j = 0; j < nc; j++) {
+        const Poly &c = cur.polys[j];
+        if (c.pair >= 0) was_paired[(size_t)c.pair] = 1;
+        uint32_t n = c.p.NumSent;
+        bool ok = n >= 3;
+        for (uint32_t v = 0; v < n && ok; v++) {
+            ok = c.sent_mtx[v] != ~0u && cur.mtx_prev[c.sent_mtx[v]] >= 0;
+            if (ok) m[j][v] = (uint32_t)cur.mtx_prev[c.sent_mtx[v]];
+        }
+        if (!ok) continue;
+        known[j] = 1;
+        auto f = before.find(poly_key(c, m[j].data()));
+        if (f != before.end()) same[j] = f->second, again[(size_t)f->second] = j;
+    }
+    // the pair of c, when it is the same polygon as sent (as many vertices, with the matrices
+    // c's became)
+    auto sent_pair = [&](long j) -> const Poly * {
+        const Poly &c = cur.polys[j];
+        if (c.pair < 0 || !logged[(size_t)c.pair]) return nullptr;
+        const Poly &p = prev.polys[c.pair];
+        if (p.p.NumSent != c.p.NumSent) return nullptr;
+        for (uint32_t v = 0; v < c.p.NumSent; v++)
+            if (p.sent_mtx[v] != m[j][v]) return nullptr;
+        return &p;
+    };
+    struct Was {
+        int trust;   // 3 sent before, 2 its polygon's pair in order, 1 a loose pair, 0 new
+        int32_t pos[4];
+    };
+    std::unordered_map<uint64_t, Was> was_at;   // by model position and cur's matrix
+    for (long j = 0; j < nc; j++) {
+        const Poly &c = cur.polys[j];
+        if (!known[j]) continue;
+        const Poly *p = sent_pair(j);
+        for (uint32_t v = 0; v < c.p.NumSent; v++) {
+            const Vertex &x = c.p.Sent[v];
+            Was w;
+            if (sent_before.count(mix(sent_key(c, v), m[j][v]))) w.trust = 3;
+            else if (p) w.trust = c.how == kPairedInOrder ? 2 : 1;
+            else w.trust = 0;
+            auto f = was_at.find(mix(sent_key(c, v), c.sent_mtx[v]));
+            if (f != was_at.end() && f->second.trust >= w.trust) continue;
+            if (w.trust == 1 || w.trust == 2) std::copy(p->p.Sent[v].Position, p->p.Sent[v].Position + 4, w.pos);
+            else transform(prev.mtx[m[j][v]], x.ModelPos, w.pos);
+            was_at[mix(sent_key(c, v), c.sent_mtx[v])] = w;
+        }
+    }
+    for (long j = 0; j < nc; j++) {
+        Poly &c = cur.polys[j];
+        if (!known[j]) continue;
+        uint32_t n = c.p.NumSent;
+        const Poly *was = same[j] >= 0 ? &prev.polys[same[j]] : sent_pair(j);
+        for (uint32_t v = 0; v < n; v++) {
+            const Vertex &x = c.p.Sent[v], *q = was ? &was->p.Sent[v] : &x;
+            const Was &w = was_at[mix(sent_key(c, v), c.sent_mtx[v])];
+            std::copy(w.pos, w.pos + 4, c.sent_pos[v]);
+            std::copy(q->Color, q->Color + 3, c.sent_col[v]);
+            std::copy(q->TexCoords, q->TexCoords + 2, c.sent_tc[v]);
+        }
+        c.sent_way = true;
+        g_stats.exact++;
+    }
+    // Polygons of prev the game does not send again (faces that turned away, those gone off
+    // the screen, a model it no longer draws as out of view) still show on the way, going
+    // where they were going (their vertices with the matrices now), until turned away or
+    // out of view: else a character turning round shows holes, and a strip along the screen's
+    // edge where the picture leaves it shows nothing. Each is drawn after the polygon sent
+    // before it that is sent again (of its model, mostly). Not one paired with a polygon of
+    // cur (its vertices moved by the game), nor any after what looks like another scene.
+    std::vector<int32_t> inv(prev.mtx.size(), -1);   // prev's matrices: cur's they became (-2: several)
+    for (size_t a = 0; a < cur.mtx.size(); a++) {
+        int32_t b = cur.mtx_prev[a];
+        if (b >= 0) inv[b] = inv[b] == -1 ? (int32_t)a : -2;
+    }
+    std::vector<long> at((size_t)nc, -1);   // cur's polygons' places in the order drawn
+    for (size_t r = 0; r < cur.order.size(); r++) at[(size_t)cur.order[r]] = (long)r;
+    long last = -1;
+    for (long i = 0; i < np; i++) {
+        const Poly &p = prev.polys[i];
+        if (!logged[(size_t)i]) continue;
+        if (again[(size_t)i] >= 0) {
+            last = at[(size_t)again[(size_t)i]];
+            continue;
+        }
+        uint32_t n = p.p.NumSent;
+        bool ok = !was_paired[(size_t)i];
+        for (uint32_t v = 0; v < n && ok; v++) ok = inv[p.sent_mtx[v]] >= 0;
+        if (!ok) continue;
+        cur.gone.push_back({last, p});
+        Poly &g = cur.gone.back().second;
+        for (uint32_t v = 0; v < n; v++) {
+            const Vertex &x = p.p.Sent[v];
+            std::copy(x.Position, x.Position + 4, g.sent_pos[v]);
+            std::copy(x.Color, x.Color + 3, g.sent_col[v]);
+            std::copy(x.TexCoords, x.TexCoords + 2, g.sent_tc[v]);
+            transform(cur.mtx[(size_t)inv[p.sent_mtx[v]]], x.ModelPos, g.p.Sent[v].Position);
+        }
+        g.sent_way = true;
+    }
+    if ((long)cur.gone.size() * 2 > nc) cur.gone.clear();
+    std::stable_sort(cur.gone.begin(), cur.gone.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    g_stats.gone += (unsigned)cur.gone.size();
+    // a cut, a new camera, the 3D on the other screen: nothing in between
+    long placed = 0;
+    for (const Poly &c : cur.polys) placed += c.sent_way || c.how == kPairedInOrder || c.how == kPairedLoose;
+    cur.usable = nc > 0 && placed * 10 >= nc * 6 && cur.frame - prev.frame <= kMaxGap;
 }
 
 int32_t lerp(int32_t a, int32_t b, float t) { return a + (int32_t)std::lround((b - a) * t); }
+int32_t lerp64(int32_t a, int32_t b, float t) { return (int32_t)(a + std::llround(((int64_t)b - a) * (double)t)); }
+
+// melonDS's clipping (GPU3D.cpp: ClipSegment, ClipAgainstPlane, ClipPolygon), for a
+// polygon worked out anew on the way
+template <int comp, int plane>
+void clip_segment(Vertex *out, const Vertex *vin, const Vertex *vout) {
+    int64_t num = vin->Position[3] - (int64_t)plane * vin->Position[comp];
+    int32_t den = (int32_t)(num - (vout->Position[3] - (int64_t)plane * vout->Position[comp]));
+    auto at = [&](int64_t a, int64_t b) { return a + ((b - a) * num) / den; };
+    for (int i = 0; i < 4; i++)
+        if (i != comp) out->Position[i] = (int32_t)at(vin->Position[i], vout->Position[i]);
+    out->Position[comp] = plane * out->Position[3];
+    for (int i = 0; i < 3; i++) out->Color[i] = (int32_t)at(vin->Color[i], vout->Color[i]);
+    for (int i = 0; i < 2; i++) out->TexCoords[i] = (int16_t)at(vin->TexCoords[i], vout->TexCoords[i]);
+    out->Clipped = true;
+}
+
+constexpr int kClipBuf = 24;   // a quad bent on the way may cross a plane more than twice
+
+template <int comp>
+int clip_plane(Vertex *vertices, int n, uint32_t attr) {
+    Vertex temp[kClipBuf];
+    int c = 0;
+    for (int i = 0; i < n && c < kClipBuf - 2; i++) {
+        const Vertex &x = vertices[i], *vp = &vertices[i ? i - 1 : n - 1], *vn = &vertices[i + 1 < n ? i + 1 : 0];
+        if (x.Position[comp] > x.Position[3]) {
+            if (comp == 2 && !(attr & (1 << 12))) return 0;
+            if (vp->Position[comp] <= vp->Position[3]) clip_segment<comp, 1>(&temp[c++], &x, vp);
+            if (vn->Position[comp] <= vn->Position[3]) clip_segment<comp, 1>(&temp[c++], &x, vn);
+        } else {
+            temp[c++] = x;
+        }
+    }
+    n = c, c = 0;
+    for (int i = 0; i < n && c < kClipBuf - 2; i++) {
+        const Vertex &x = temp[i], *vp = &temp[i ? i - 1 : n - 1], *vn = &temp[i + 1 < n ? i + 1 : 0];
+        if (x.Position[comp] < -x.Position[3]) {
+            if (vp->Position[comp] >= -vp->Position[3]) clip_segment<comp, -1>(&vertices[c++], &x, vp);
+            if (vn->Position[comp] >= -vn->Position[3]) clip_segment<comp, -1>(&vertices[c++], &x, vn);
+        } else {
+            vertices[c++] = x;
+        }
+    }
+    for (int i = 0; i < c; i++)
+        for (int k = 0; k < 3; k++) vertices[i].Color[k] = (vertices[i].Color[k] & ~0xFFF) + 0xFFF;
+    return c;
+}
+
+// and its viewport transform and colour (SubmitPolygon)
+void to_screen(Vertex &x, const uint16_t *vp) {
+    x.Position[3] &= 0x00FFFFFF;
+    uint32_t w = (uint32_t)x.Position[3], px = 0, py = 0;
+    if (w) {
+        px = (uint32_t)x.Position[0] + w, py = (uint32_t)-x.Position[1] + w;
+        uint32_t den = w;
+        if (w > 0xFFFF) px >>= 1, py >>= 1, den >>= 1;
+        den <<= 1;
+        px = px * vp[2] / den + vp[0], py = py * vp[3] / den + vp[1];
+    }
+    x.FinalPosition[0] = px & 0x1FF;
+    x.FinalPosition[1] = py & 0xFF;
+    if (w) {
+        int64_t hx = (((int64_t)((uint32_t)x.Position[0] + w) * vp[2]) << 4) / ((int64_t)w << 1) + ((int64_t)vp[0] << 4);
+        int64_t hy = (((int64_t)((uint32_t)-x.Position[1] + w) * vp[3]) << 4) / ((int64_t)w << 1) + ((int64_t)vp[1] << 4);
+        x.HiresPosition[0] = (int32_t)((uint32_t)hx & 0x1FFF);
+        x.HiresPosition[1] = (int32_t)((uint32_t)hy & 0xFFF);
+    }
+    for (int k = 0; k < 3; k++) {
+        int32_t c = x.Color[k] >> 12;
+        x.FinalColor[k] = c ? (c << 4) + 0xF : 0;
+    }
+}
 
 // twice the signed area, and whether it is convex with that orientation
 int64_t shape(const Vertex *const *v, uint32_t n, bool &convex) {
@@ -1205,23 +1591,81 @@ void finish(Polygon &o, bool depth) {
     }
 }
 
+// A polygon with sent_way on the way (t): its vertices as sent, t of the way from where
+// they were (clip coordinates, colour, texture place), culled, clipped and put on the
+// screen as melonDS's SubmitPolygon does. False: nothing of it shows then (turned away,
+// out of view).
+bool rebuild(const Poly &c, float t, Polygon &o, Vertex *verts) {
+    uint32_t n = c.p.NumSent;
+    Vertex in[kClipBuf];
+    bool tc_way[2] = {true, true};
+    for (int k = 0; k < 2; k++)
+        for (uint32_t v = 0; v < n; v++)
+            if (std::abs(c.p.Sent[v].TexCoords[k] - c.sent_tc[v][k]) > quarter(c, k)) tc_way[k] = false;
+    for (uint32_t v = 0; v < n; v++) {
+        Vertex &x = in[v];
+        x = c.p.Sent[v];
+        for (int i = 0; i < 4; i++) x.Position[i] = lerp64(c.sent_pos[v][i], x.Position[i], t);
+        for (int i = 0; i < 3; i++) x.Color[i] = lerp(c.sent_col[v][i], x.Color[i], t);
+        for (int k = 0; k < 2; k++)
+            if (tc_way[k]) x.TexCoords[k] = (int16_t)lerp(c.sent_tc[v][k], x.TexCoords[k], t);
+        x.Clipped = false;
+    }
+    // which way it faces (and culled so)
+    const Vertex *v0 = &in[0], *v1 = &in[1], *v2 = &in[2];
+    int64_t nx = ((int64_t)(v0->Position[1] - v1->Position[1]) * (v2->Position[3] - v1->Position[3])) -
+                 ((int64_t)(v0->Position[3] - v1->Position[3]) * (v2->Position[1] - v1->Position[1]));
+    int64_t ny = ((int64_t)(v0->Position[3] - v1->Position[3]) * (v2->Position[0] - v1->Position[0])) -
+                 ((int64_t)(v0->Position[0] - v1->Position[0]) * (v2->Position[3] - v1->Position[3]));
+    int64_t nz = ((int64_t)(v0->Position[0] - v1->Position[0]) * (v2->Position[1] - v1->Position[1])) -
+                 ((int64_t)(v0->Position[1] - v1->Position[1]) * (v2->Position[0] - v1->Position[0]));
+    while ((((nx >> 31) ^ (nx >> 63)) != 0) || (((ny >> 31) ^ (ny >> 63)) != 0) || (((nz >> 31) ^ (nz >> 63)) != 0))
+        nx >>= 4, ny >>= 4, nz >>= 4;
+    int64_t dot = (int64_t)v1->Position[0] * nx + (int64_t)v1->Position[1] * ny + (int64_t)v1->Position[3] * nz;
+    if (dot < 0 && !(c.p.Attr & (1 << 7))) return false;
+    if (dot > 0 && !(c.p.Attr & (1 << 6))) return false;
+    int m = clip_plane<2>(in, (int)n, c.p.Attr);
+    m = m ? clip_plane<1>(in, m, c.p.Attr) : 0;
+    m = m ? clip_plane<0>(in, m, c.p.Attr) : 0;
+    if (m < 1 || m > 10) return false;
+    o = c.p;
+    o.FacingView = dot <= 0;
+    o.NumVertices = (uint32_t)m;
+    for (int v = 0; v < m; v++) {
+        to_screen(in[v], c.p.SentViewport);
+        verts[v] = in[v];
+        o.Vertices[v] = &verts[v];
+    }
+    finish(o, true);
+    return true;
+}
+
 // The current scene with its vertices t of the way from where they were.
 void build(const Scene &s, float t) {
-    size_t n = s.order.size();
-    g_out.resize(n);
-    g_out_verts.resize(n * 10);
-    g_list.resize(n);
+    size_t n = s.order.size(), shown = 0, gone = 0;
+    g_out.resize(n + s.gone.size());
+    g_out_verts.resize(g_out.size() * 10);
+    g_list.resize(g_out.size());
+    auto draw_gone = [&](long upto) {   // the previous scene's not sent again
+        for (; gone < s.gone.size() && s.gone[gone].first <= upto; gone++)
+            if (rebuild(s.gone[gone].second, t, g_out[shown], &g_out_verts[shown * 10])) g_list[shown] = &g_out[shown], shown++;
+    };
     for (size_t r = 0; r < n; r++) {
+        draw_gone((long)r - 1);
         const Poly &c = s.polys[s.order[r]];
-        Polygon &o = g_out[r];
-        Vertex *verts = &g_out_verts[r * 10];
+        Polygon &o = g_out[shown];
+        Vertex *verts = &g_out_verts[shown * 10];
+        if (c.sent_way) {
+            if (rebuild(c, t, o, verts)) g_list[shown++] = &o;
+            continue;
+        }
         o = c.p;
         uint32_t nv = std::min<uint32_t>(o.NumVertices, 10);
         for (uint32_t v = 0; v < nv; v++) {
             verts[v] = c.v[v];
             o.Vertices[v] = &verts[v];
         }
-        g_list[r] = &o;
+        g_list[shown++] = &o;
         if (!c.has_prev) continue;
         // The texture goes from where it was on the polygon only while no corner's place in
         // it moved over a quarter of the texture: a static model's own corners keep theirs.
@@ -1294,6 +1738,8 @@ void build(const Scene &s, float t) {
         }
         finish(o, c.has_depth);
     }
+    draw_gone(LONG_MAX);
+    g_list.resize(shown);
 }
 
 melonDS::ComputeRenderer *compute(Machine &m) {
@@ -1337,7 +1783,9 @@ void interp_reset() {
 }
 
 void interp_frame(Machine &m) {
-    if (!interp_available(m)) {
+    // the clip matrices each scene's vertices are sent with (reproject)
+    m.GPU.GPU3D.LogMatrices = interp_available(m);
+    if (!m.GPU.GPU3D.LogMatrices) {
         if (g_cur->valid) interp_reset();
         return;
     }
@@ -1349,7 +1797,12 @@ void interp_frame(Machine &m) {
     auto t0 = std::chrono::steady_clock::now();
     take(*g_cur, g3, m.NumFrames);
     g_stats.scenes++;
-    if (g_prev->valid) pair_scenes(*g_prev, *g_cur);
+    if (g_prev->valid) {
+        pair_scenes(*g_prev, *g_cur);
+        match_matrices(*g_prev, *g_cur);
+        reproject(*g_prev, *g_cur);
+        if (g_cur->usable) g_stats.usable++;
+    }
     g_stats.pair_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
 

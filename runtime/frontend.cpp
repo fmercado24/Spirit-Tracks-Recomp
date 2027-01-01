@@ -1426,10 +1426,11 @@ void frontend_frame(Machine &m) {
         if (interp_available(m)) {
             InterpStats is = interp_stats();
             fprintf(stderr, "[interp] %u new 3D scenes (%u with frames in between), polygons: %.0f%% paired, "
-                    "%.0f%% moved with their neighbours; %u frames drawn in between, %.1f shown per second; "
-                    "CPU %.2f ms per scene, %.2f ms per frame drawn\n",
+                    "%.0f%% moved with their neighbours, %.0f%% by their matrices, %.0f%% more not sent again; "
+                    "%u frames drawn in between, %.1f shown per second; CPU %.2f ms per scene, %.2f ms per frame drawn\n",
                     is.scenes, is.usable, is.polygons ? is.paired * 100.0 / is.polygons : 0.0,
-                    is.polygons ? is.moved * 100.0 / is.polygons : 0.0, is.drawn, g_stat_shown / ((now - g_stat_ns) / 1e9),
+                    is.polygons ? is.moved * 100.0 / is.polygons : 0.0, is.polygons ? is.exact * 100.0 / is.polygons : 0.0,
+                    is.polygons ? is.gone * 100.0 / is.polygons : 0.0, is.drawn, g_stat_shown / ((now - g_stat_ns) / 1e9),
                     is.scenes ? is.pair_ms / is.scenes : 0.0, is.drawn ? is.draw_ms / is.drawn : 0.0);
         }
         fprintf(stderr, "[pace] %u frames started late (latest %.1f ms), %u times too far behind to catch up\n",
