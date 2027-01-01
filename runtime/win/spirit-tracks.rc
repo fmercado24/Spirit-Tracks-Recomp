@@ -4,8 +4,8 @@
 1 24 "spirit-tracks.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,3,0,0
-PRODUCTVERSION 0,3,0,0
+FILEVERSION 0,3,1,0
+PRODUCTVERSION 0,3,1,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -13,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Zelda: Spirit Tracks - port de PC (no oficial)"
       VALUE "ProductName", "spirit-tracks-recomp"
-      VALUE "FileVersion", "0.3.0"
-      VALUE "ProductVersion", "0.3.0"
+      VALUE "FileVersion", "0.3.1"
+      VALUE "ProductVersion", "0.3.1"
     END
   END
   BLOCK "VarFileInfo"
