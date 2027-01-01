@@ -59,6 +59,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -151,7 +152,9 @@ std::vector<Polygon> g_out;
 std::vector<Vertex> g_out_verts;
 std::vector<Polygon *> g_list;
 
-InterpStats g_stats;
+InterpStats g_stats;        // the main thread's
+InterpStats g_pair_stats;   // the pairing's (its thread), added to g_stats once it is over
+std::atomic<uint64_t> g_pair_ns;   // how long the last pairing took, from its scene taken in
 
 uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
 
@@ -1249,9 +1252,9 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     weld(cur);
     // a cut, a new camera, the 3D on the other screen: nothing in between
     cur.usable = nc > 0 && paired * 10 >= nc * 6 && cur.frame - prev.frame <= kMaxGap;
-    g_stats.polygons += (unsigned)nc;
-    g_stats.paired += paired;
-    g_stats.moved += moved;
+    g_pair_stats.polygons += (unsigned)nc;
+    g_pair_stats.paired += paired;
+    g_pair_stats.moved += moved;
 }
 
 
@@ -1497,7 +1500,7 @@ void reproject(const Scene &prev, Scene &cur) {
         }
         c.sent_alpha = (uint8_t)((was ? was->p.Attr : c.p.Attr) >> 16 & 31);
         c.sent_way = true;
-        g_stats.exact++;
+        g_pair_stats.exact++;
     }
     // Polygons of prev the game does not send again (faces that turned away, those gone off
     // the screen, a model it no longer draws as out of view) still show on the way, going
@@ -1543,7 +1546,7 @@ void reproject(const Scene &prev, Scene &cur) {
     }
     if ((long)cur.gone.size() * 2 > nc) cur.gone.clear();
     std::stable_sort(cur.gone.begin(), cur.gone.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
-    g_stats.gone += (unsigned)cur.gone.size();
+    g_pair_stats.gone += (unsigned)cur.gone.size();
     // a cut, a new camera, the 3D on the other screen: nothing in between
     long placed = 0;
     for (const Poly &c : cur.polys) placed += c.sent_way || c.how == kPairedInOrder || c.how == kPairedLoose;
@@ -1882,14 +1885,26 @@ struct NoPixelBuffers {
 // while the game goes on to its next frame. The frame the scene came on shows the scene
 // before as it was (t 0: nothing of the pairing), and the first frame that needs it comes
 // after: at 60 Hz the next emulated frame, on a faster display one in between a few ms
-// later. What reads the pairing waits for it (settle). Joined before the scenes go at exit.
+// later. Frames shown are not held up for it: until it is over they show the game's own
+// image (over() without waiting). What changes the scenes waits for it (settle). Joined
+// before the scenes go at exit.
 struct Pairing {
     std::thread thread;
+    std::atomic<bool> done{false};
     bool usable_before = false;   // the pair before was usable: what interp_active goes by meanwhile
     bool pending() const { return thread.joinable(); }
-    void settle() {
-        if (thread.joinable()) thread.join();
+    // whether there is no pairing going on (any one that was, joined); wait: until it is over
+    bool over(bool wait) {
+        if (!thread.joinable()) return true;
+        if (!wait && !done.load(std::memory_order_acquire)) return false;
+        thread.join();
+        InterpStats &a = g_stats, &b = g_pair_stats;
+        a.usable += b.usable, a.polygons += b.polygons, a.paired += b.paired, a.moved += b.moved;
+        a.exact += b.exact, a.gone += b.gone, a.pair_ms += b.pair_ms;
+        b = InterpStats();
+        return true;
     }
+    void settle() { over(true); }
     ~Pairing() { settle(); }
 } g_pairing;
 
@@ -1900,8 +1915,8 @@ bool interp_available(Machine &m) { return g_cfg.smooth_3d && compute(m) != null
 bool interp_active(Machine &m) {
     // a scene that comes late holds meanwhile (as in the game); one that does not come for
     // half a second (2D screens) ends it. While a new one is being paired, as the pair before
-    // was: the first frame that needs the pairing waits for it, and shows the frame as it
-    // came if the pair is not usable after all.
+    // was: frames that need the pairing show the frame as it came until it is over, and after
+    // it if the pair is not usable after all.
     bool usable = g_pairing.pending() ? g_pairing.usable_before : g_cur->usable;
     return g_cur->valid && g_prev->valid && usable && interp_available(m) && m.NumFrames < g_cur->frame + 30;
 }
@@ -1936,17 +1951,21 @@ void interp_frame(Machine &m) {
         return;
     }
     g_pairing.usable_before = g_prev->usable;
+    g_pairing.done.store(false);
     Scene *prev = g_prev, *cur = g_cur;
     g_pairing.thread = std::thread([prev, cur, t0] {
         pair_scenes(*prev, *cur);
         match_matrices(*prev, *cur);
         reproject(*prev, *cur);
-        if (cur->usable) g_stats.usable++;
-        g_stats.pair_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (cur->usable) g_pair_stats.usable++;
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+        g_pair_stats.pair_ms += ns / 1e6;
+        g_pair_ns.store((uint64_t)ns, std::memory_order_relaxed);
+        g_pairing.done.store(true, std::memory_order_release);
     });
 }
 
-void interp_prepare(Machine &m, double frac, bool draw_t0) {
+void interp_prepare(Machine &m, double frac, bool draw_t0, bool wait) {
     g_extra = false;
     melonDS::ComputeRenderer *r = compute(m);
     if (!r || !g_cfg.smooth_3d || !g_cur->valid || !g_prev->valid) return;
@@ -1959,7 +1978,11 @@ void interp_prepare(Machine &m, double frac, bool draw_t0) {
     // came, the current one (t 1) after that
     double own = m.NumFrames == g_cur->frame ? 0.0 : 1.0;
     if (std::fabs(t - own) <= 0.004 && !draw_t0) return;
-    g_pairing.settle();   // a frame in between: the pairing is needed now
+    // a frame in between: the pairing is needed now; still going on, the frame's own image
+    if (!g_pairing.over(wait)) {
+        g_stats.unpaired++;
+        return;
+    }
     if (!g_cur->usable) return;
     float tf = (float)t;
     if (g_drawn_frame != m.NumFrames || std::fabs(g_drawn_t - tf) > 0.002f) {
@@ -1977,8 +2000,10 @@ void interp_prepare(Machine &m, double frac, bool draw_t0) {
 
 bool interp_extra_output() { return g_extra; }
 
+uint64_t interp_pair_ns() { return g_pair_ns.load(std::memory_order_relaxed); }
+
 InterpStats interp_stats() {
-    g_pairing.settle();
+    g_pairing.over(false);   // one going on counts next time
     InterpStats s = g_stats;
     g_stats = InterpStats();
     return s;

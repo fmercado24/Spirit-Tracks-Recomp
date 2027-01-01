@@ -890,7 +890,8 @@ bool show_emulated_frame(ShowMode mode, uint64_t now) {
 }
 
 // The delay of the frames in between: most emulated frames (all but 1 in 20 of the last
-// 60) done within it, plus a margin. It moves slowly: every change shifts what is shown.
+// 60) done within it, with the pairing of their 3D scene, plus a margin. It moves slowly:
+// every change shifts what is shown.
 void update_behind(uint64_t emu_ns) {
     g_emu_ns[g_emu_at++ % 60] = (uint32_t)std::min<uint64_t>(emu_ns, 1000000000u);
     uint32_t sorted[60];
@@ -1302,7 +1303,7 @@ void frontend_frame(Machine &m) {
     if (action_down(kActFast)) interp_reset();   // (ST_FAST, for tests, keeps it)
     else interp_frame(m);
     ShowMode mode = show_mode(m);
-    if (g_start_ns && t_in > g_start_ns) update_behind(t_in - g_start_ns);
+    if (g_start_ns && t_in > g_start_ns) update_behind(t_in - g_start_ns + (interp_active(m) ? interp_pair_ns() : 0));
     g_done_start_ns = g_start_ns ? g_start_ns : t_in;
     if (mode == kInBetween) {
         if (!g_in_between) {   // from now on
@@ -1370,7 +1371,7 @@ void frontend_frame(Machine &m) {
         video_save_screens_ppm(m, g_shot_dir + name);
         for (uint32_t i = 0; i < g_interp_shots; i++) {   // debug: the frames in between (0: drawn so)
             snprintf(name, sizeof name, "/frame_%05u_%u.ppm", g_frame, i);
-            interp_prepare(m, (double)i / g_interp_shots, i == 0);
+            interp_prepare(m, (double)i / g_interp_shots, i == 0, true);
             video_save_screens_ppm(m, g_shot_dir + name);
         }
     }
@@ -1460,10 +1461,11 @@ void frontend_frame(Machine &m) {
             InterpStats is = interp_stats();
             fprintf(stderr, "[interp] %u new 3D scenes (%u with frames in between), polygons: %.0f%% paired, "
                     "%.0f%% moved with their neighbours, %.0f%% by their matrices, %.0f%% more not sent again; "
-                    "%u frames drawn in between, %.1f shown per second; CPU %.2f ms per scene, %.2f ms per frame drawn\n",
+                    "%u frames drawn in between (%u more as the frame came, the scene still being paired), %.1f shown "
+                    "per second; CPU %.2f ms per scene, %.2f ms per frame drawn\n",
                     is.scenes, is.usable, is.polygons ? is.paired * 100.0 / is.polygons : 0.0,
                     is.polygons ? is.moved * 100.0 / is.polygons : 0.0, is.polygons ? is.exact * 100.0 / is.polygons : 0.0,
-                    is.polygons ? is.gone * 100.0 / is.polygons : 0.0, is.drawn, g_stat_shown / ((now - g_stat_ns) / 1e9),
+                    is.polygons ? is.gone * 100.0 / is.polygons : 0.0, is.drawn, is.unpaired, g_stat_shown / ((now - g_stat_ns) / 1e9),
                     is.scenes ? is.pair_ms / is.scenes : 0.0, is.drawn ? is.draw_ms / is.drawn : 0.0);
         }
         fprintf(stderr, "[pace] %u frames started late (latest %.1f ms), %u times too far behind to catch up",
