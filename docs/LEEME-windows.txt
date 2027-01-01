@@ -171,6 +171,8 @@ como en la DS. Conviene saber:
 - Necesita el renderizador "Alta calidad (compute)".
 - El 3D se ve 1/60 de segundo más tarde, y por encima de 60 FPS toda la imagen
   unos milisegundos más (lo justo para que cada paso sea igual).
+- Si la tarjeta gráfica o el procesador no dan para tantas imágenes, se ven
+  menos por segundo, pero el juego no va más lento.
 - En los cortes de cámara y los cambios de escena el 3D se ve tal cual.
 - Si algún objeto se ve raro, desmárcalo: el juego se ve como en la DS.
 - Si por encima de 60 FPS se estropea toda la imagen, prueba con el límite a 60 o
