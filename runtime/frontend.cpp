@@ -96,8 +96,8 @@ uint32_t g_frame;
 uint64_t g_fps_t0;
 uint32_t g_fps_frames;
 // for the 5 s log: frames shown, emulated frames that started late (and the latest), times
-// the pace gave up catching up
-uint32_t g_stat_shown, g_stat_late, g_stat_resync;
+// the pace gave up catching up, frames in between put off for the graphics card
+uint32_t g_stat_shown, g_stat_late, g_stat_resync, g_stat_gpu_skips;
 uint64_t g_stat_late_max;
 float g_fps;
 uint64_t g_stat_ns;
@@ -612,7 +612,25 @@ void apply_video(Machine &m) {
     if (video_needs_shader_compile(m)) compile_shaders(m);
 }
 
-void present(Machine &m, float brightness, bool game) {
+// The graphics card's progress on the last frame in between: done once this is signalled.
+GLsync g_between_fence;
+bool g_gpu_behind;   // the last frame in between due was put off for it
+
+// Whether the graphics card has finished the last frame in between. While it has not, it is
+// behind, and another would queue up more work ahead of the game's next 3D frame, which the
+// emulation then waits for: the game slows down. Frames in between wait for it instead (or,
+// aimed at the display's refreshes, skip one), so that there are as many as the card can draw.
+bool gpu_caught_up() {
+    if (!g_between_fence) return true;
+    if (glClientWaitSync(g_between_fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GL_TIMEOUT_EXPIRED) return false;
+    glDeleteSync(g_between_fence);
+    g_between_fence = nullptr;
+    return true;
+}
+
+// fence: a frame in between, followed on the graphics card (before the swap, which may wait
+// for the display)
+void present(Machine &m, float brightness, bool game, bool fence = false) {
     video_draw_game(m, brightness);
     if (game && g_pshot_count && g_frame >= g_pshot_from) {   // debug: kept in memory, saved at the end
         PresentShot ps;
@@ -671,6 +689,10 @@ void present(Machine &m, float brightness, bool game) {
         ui_begin_frame();
         ui_draw_overlays(g_fps, g_cfg.show_fps, cursor ? g_cursor : nullptr, vkp_frame_gen_multiplier());
         ui_end_frame();
+    }
+    if (fence) {
+        if (g_between_fence) glDeleteSync(g_between_fence);
+        g_between_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
     swap_frame(game);
     if (game) g_fps_frames++, g_stat_shown++;
@@ -908,6 +930,17 @@ void present_in_between(Machine &m) {
     bool locked = g_lockable && g_refresh_ns;
     // too late for its refresh (the emulation came first): for the one it can make
     if (locked && t0 + draw_ns() > g_target_ns) aim(t0, t0);
+    if (!gpu_caught_up()) {
+        // the graphics card is still on the last one: this one is put off, when aimed at the
+        // refreshes to the next one, otherwise for a moment
+        uint64_t p = present_period();
+        if (locked) aim(g_target_ns + p - refresh_period() / 2, t0);
+        else g_grid_ns = t0 + std::min<uint64_t>(p / 2, 1000000);
+        if (!g_gpu_behind || locked) g_stat_gpu_skips++;
+        g_gpu_behind = true;
+        return;
+    }
+    g_gpu_behind = false;
     uint64_t target = g_target_ns;
     // the game as it was g_behind_ns before it is drawn: when locked, before it is due to
     // be drawn for its refresh, so that every step is one refresh
@@ -915,7 +948,7 @@ void present_in_between(Machine &m) {
     double x = (at - (double)g_done_start_ns - (double)g_behind_ns) / (double)kFrameNs;
     interp_prepare(m, std::clamp(x, -0.999, 0.999));
     g_pshot_x = x;
-    present(m, 1.0f, true);
+    present(m, 1.0f, true, true);
     uint64_t p = present_period(), now = SDL_GetTicksNS();
     uint64_t swap = g_swap_end_ns - g_swap_begin_ns;
     if (g_lockable && swap > 2000000) {
@@ -1433,9 +1466,11 @@ void frontend_frame(Machine &m) {
                     is.polygons ? is.gone * 100.0 / is.polygons : 0.0, is.drawn, g_stat_shown / ((now - g_stat_ns) / 1e9),
                     is.scenes ? is.pair_ms / is.scenes : 0.0, is.drawn ? is.draw_ms / is.drawn : 0.0);
         }
-        fprintf(stderr, "[pace] %u frames started late (latest %.1f ms), %u times too far behind to catch up\n",
+        fprintf(stderr, "[pace] %u frames started late (latest %.1f ms), %u times too far behind to catch up",
                 g_stat_late, g_stat_late_max / 1e6, g_stat_resync);
-        g_stat_shown = g_stat_late = g_stat_resync = 0;
+        if (g_stat_gpu_skips) fprintf(stderr, ", %u frames in between put off (graphics card behind)", g_stat_gpu_skips);
+        fprintf(stderr, "\n");
+        g_stat_shown = g_stat_late = g_stat_resync = g_stat_gpu_skips = 0;
         g_stat_late_max = 0;
         if (video_vulkan()) {
             VkpStatus vs = vkp_status();
