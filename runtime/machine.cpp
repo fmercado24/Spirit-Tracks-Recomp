@@ -503,10 +503,9 @@ extern "C" void rt_poll(CPU *cpu) {
 // turns off at the end, while it draws with DMAs to the geometry FIFO. On the DS the read
 // is over by the time the drawing starts one; the recompiled code can get there sooner in
 // emulated time, and then the screen stayed black for good (after the duet in the Forest
-// Sanctuary). melonDS runs both DMAs fine, so the check is left out; the conflicts it would
-// have stopped the game for are logged.
+// Sanctuary). melonDS runs both DMAs fine, so then the check is left out and the conflict
+// logged; otherwise the game's own code runs (its time, as before).
 extern "C" void rt_dma_check(CPU *cpu, RFunc orig) {
-    (void)orig;
     const uint32_t self = cpu->r[0], timing = cpu->r[1];
     static int logged;
     for (uint32_t i = 0; i < 3; i++) {
@@ -520,7 +519,9 @@ extern "C" void rt_dma_check(CPU *cpu, RFunc orig) {
         if (logged++ < 20)
             fprintf(stderr, "[rt] DMA %u (timing %u) started while DMA %u (timing %u) is on: the game would stop here\n",
                     self, timing >> 27, i, other >> 27);
+        return;
     }
+    orig(cpu);
 }
 
 // ---------------------------------------------------------------------------- system instructions
