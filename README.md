@@ -82,7 +82,7 @@ documentation is in Spanish; the build steps are under *Compilar y jugar en Ubun
       y lo hecho en cada mazmorra (cofres, puertas, interruptores)
 - [x] Cooperativo: cada uno ve al Link del otro en su mundo cuando estáis en la misma sala
 - [x] De 30 a 1000 FPS (o los de la pantalla con VSync), con el 3D interpolado entre las escenas del juego
-      (experimental, desactivado de fábrica)
+      (desactivado de fábrica)
 - [x] Un `.zip` con el `.exe` y el LEEME para llevar el juego a otro PC (`dist/spirit-tracks-windows.zip`)
 - [x] Versión para Linux (`tools/build_linux.sh`): un solo programa para glibc 2.35 o más nueva
 - [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
@@ -101,8 +101,8 @@ En un juego de DS no tienen sentido el trazado de rayos ni el escalado DLSS/FSR 
 imagen de origen es de 256x192); su equivalente es dibujar el 3D directamente a alta
 resolución. Lo que sí aporta algo, en pantallas rápidas, son las imágenes intermedias:
 el juego emula 60 fotogramas por segundo y dibuja el 3D a 30, y el port interpola el 3D
-entre esas escenas para mostrar 60, 72, 144 o las que dé la pantalla (de momento, como
-opción experimental). En una RTX 40/50 también puede hacerlo DLSS Frame Generation (x2).
+entre esas escenas para mostrar 60, 72, 144 o las que dé la pantalla (opción "Movimiento
+3D fluido"). En una RTX 40/50 también puede hacerlo DLSS Frame Generation (x2).
 
 - **3D en la GPU**: el renderizador *compute* de melonDS dibuja a 1x-8x (hasta 2048x1536
   por pantalla). En automático usa unas dos veces la resolución de la ventana y reduce
@@ -146,23 +146,28 @@ opción experimental). En una RTX 40/50 también puede hacerlo DLSS Frame Genera
   real a través de Direct3D 12 (`GALLIUM_DRIVER=d3d12`), con la NVIDIA si la hay.
 - **Ritmo de fotogramas**: VSync adaptativo, ritmo de la DS (59,83 Hz) y control dinámico
   de la frecuencia del audio para que no haya cortes ni desfase.
-- **FPS y 3D interpolado** (F1 > Gráficos: límite de FPS y "Movimiento 3D fluido
-  (experimental)"; `runtime/interp.cpp`). Es experimental y viene desactivado
-  (`smooth_3d=0`): aún tiene algunos fallos, algún objeto que se ve raro o se mueve mal un
-  momento. Sin él, como mucho 60 FPS. Cada escena 3D nueva (una de cada dos fotogramas)
-  se guarda con sus polígonos ya transformados y se empareja con la anterior: alineación de Myers por la
-  firma de cada polígono (textura, paleta, atributos sin el ID), movimiento por regiones
-  de la pantalla ponderado por área, una segunda alineación que exige moverse como su
-  región, y los polígonos sin pareja se mueven con la mediana de sus vecinos. Los
-  recortados por el borde de la pantalla emparejan sus vértices interiores, y los que crea
-  el recorte se deslizan por el borde con el movimiento de los demás vértices del polígono,
-  con la profundidad, las coordenadas de textura y el color de la escena nueva: en cada
-  escena son otro punto de la superficie, e interpolarlos ondulaba las texturas del suelo
-  junto al borde. También se deslizan los vértices propios que caen justo en el borde, y
-  dos esquinas seguidas sobre el mismo borde conservan su orden: si se cruzaban, el
-  polígono se plegaba y se abría una grieta negra a lo largo de la pantalla. Un polígono que en la imagen intermedia sale estirado (una arista más
-  larga que en las dos escenas) se dibuja donde está. Una escena con menos del 60 %
-  emparejado (un corte de cámara) se ve tal cual. El
+- **FPS y 3D interpolado** (F1 > Gráficos: límite de FPS y "Movimiento 3D fluido";
+  `runtime/interp.cpp`). Viene desactivado (`smooth_3d=0`); sin él, como mucho 60 FPS.
+  melonDS guarda cada matriz de recorte con la que el juego envía vértices, y los
+  vértices de cada polígono tal como se enviaron (posición en el modelo y matriz, antes
+  del recorte). Un modelo enviado otra vez tiene sus vértices en las mismas posiciones
+  del modelo, con otra matriz si se movió la cámara o el modelo: así se empareja cada
+  matriz de la escena nueva con la de la anterior (votos de los vértices iguales; entre
+  modelos repetidos, como las matas de un campo, manda el orden en que el juego los
+  envía) y se sabe exactamente dónde estaba cada vértice. En cada imagen intermedia cada
+  polígono se rehace a medio camino en coordenadas de recorte: se descarta si mira hacia
+  atrás, se recorta por los bordes de la pantalla y se proyecta igual que en melonDS (al
+  final del camino el resultado es idéntico bit a bit al del juego). Lo que entra por los
+  bordes o se gira hacia la cámara aparece como lo haría, y los polígonos que el juego
+  deja de enviar (caras que se giran, lo que sale de la pantalla) se siguen dibujando a
+  medio camino. Los vértices que mueve el propio juego (el volumen de la sombra, chispas)
+  toman la posición del polígono emparejado, y un vértice compartido tiene una sola
+  posición para todos sus polígonos. Un modelo que el juego rehace en cada escena (el
+  lecho de la vía bajo el tren) toma su matriz de los polígonos emparejados en orden, y lo
+  que se desvanece (destellos, humo) cambia su transparencia a medio camino. Lo que no
+  tiene matriz emparejada sigue el método anterior: alineación de Myers por la firma de
+  cada polígono, movimiento por regiones de la pantalla y de los vecinos. Una escena con
+  menos del 60 % emparejado (un corte de cámara) se ve tal cual. El
   renderizador compute dibuja la lista interpolada en texturas propias
   (`RenderExtraFrame`), y el compositor la junta con el 2D del último fotograma en una
   tercera salida, sin tocar la imagen del propio fotograma ni la captura de pantalla de la

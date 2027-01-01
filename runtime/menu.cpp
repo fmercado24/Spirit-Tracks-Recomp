@@ -351,20 +351,19 @@ void page_graphics(Machine &m) {
     }
     help_marker("Cuántas imágenes por segundo se muestran. El juego sigue funcionando a la velocidad de la "
                 "DS (60 por segundo): por encima de 60, entre dos fotogramas del juego se dibujan imágenes "
-                "intermedias con el 3D a medio camino (movimiento 3D fluido, experimental); por debajo, se "
+                "intermedias con el 3D a medio camino (movimiento 3D fluido); por debajo, se "
                 "muestran menos. Con VSync, como mucho la frecuencia de la pantalla.");
     if (fps_sel < 0) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
         if (ImGui::InputInt("FPS##otro", &c.fps_limit, 1, 10)) c.fps_limit = std::clamp(c.fps_limit, 30, 1000);
     }
-    if (ImGui::Checkbox("Movimiento 3D fluido (experimental)", &c.smooth_3d)) interp_reset();
+    if (ImGui::Checkbox("Movimiento 3D fluido", &c.smooth_3d)) interp_reset();
     help_marker("La DS dibuja el 3D de este juego 30 veces por segundo. Con esto se calcula dónde está cada "
                 "polígono entre dos de esos dibujos, para mover el 3D a 60 FPS o más. Los textos, menús e "
                 "iconos (2D) siguen como en la DS. El 3D se ve 1/60 s más tarde, y por encima de 60 FPS toda "
                 "la imagen unos milisegundos más. En cortes de cámara y cambios de escena se ve tal cual. "
-                "Necesita el renderizador de alta calidad.\n\nEs experimental y viene desactivado: aún tiene "
-                "algunos fallos (algún objeto que se ve raro o se mueve mal un momento). Si ves alguno, "
-                "desmárcalo y el 3D se ve como en la DS.");
+                "Necesita el renderizador de alta calidad. Si algo se ve raro, desmárcalo y el 3D se ve como "
+                "en la DS.");
     {
         bool over = c.fps_limit == 0 || c.fps_limit > 60;
         double hz = frontend_display_hz();
