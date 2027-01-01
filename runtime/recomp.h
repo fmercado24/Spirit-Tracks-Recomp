@@ -43,6 +43,7 @@ void rt_dsprot(CPU *cpu, int legit);                      /* DS Protect check: r
 uint32_t rt_link_speed(uint32_t speed);                   /* Link's speed under the player's control */
 void rt_main_loop(CPU *cpu);                              /* the game's main loop, each frame (cheats) */
 void rt_g3d_draw(CPU *cpu, RFunc orig);                   /* NNS_G3dDraw, wrapped (tools/recomp/hooks.py: WRAPS) */
+void rt_dma_check(CPU *cpu, RFunc orig);                  /* MIi_CheckAnotherAutoDMA, wrapped (machine.cpp) */
 
 uint32_t rt_rd32(CPU *cpu, uint32_t a);
 uint32_t rt_rd16(CPU *cpu, uint32_t a);

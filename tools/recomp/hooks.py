@@ -49,6 +49,10 @@ WRAPS = {
     # FIFO): the co-op mode records what Link's models draw and draws the other player's
     # Link next to them (runtime/coop.cpp)
     ("main", 0x0200cb10): "rt_g3d_draw",
+    # MIi_CheckAnotherAutoDMA (NitroSDK MI: r0 = the DMA channel about to start, r1 = its
+    # start timing), which stops the game for good when another auto-start DMA is on: the
+    # runtime only logs that (runtime/machine.cpp)
+    ("main", 0x02028918): "rt_dma_check",
 }
 
 

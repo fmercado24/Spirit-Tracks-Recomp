@@ -496,6 +496,33 @@ extern "C" void rt_poll(CPU *cpu) {
     check_irq(cpu);
 }
 
+// MIi_CheckAnotherAutoDMA (NitroSDK; r0 = the DMA channel about to start, r1 = its start
+// timing) stops the game for good (OS_Terminate) when one of the other channels 0-2 has an
+// auto-start DMA of another timing on (VBlank with HBlank is allowed). The game reads files
+// from the card in a background thread, with a DMA in card timing that the card interrupt
+// turns off at the end, while it draws with DMAs to the geometry FIFO. On the DS the read
+// is over by the time the drawing starts one; the recompiled code can get there sooner in
+// emulated time, and then the screen stayed black for good (after the duet in the Forest
+// Sanctuary). melonDS runs both DMAs fine, so the check is left out; the conflicts it would
+// have stopped the game for are logged.
+extern "C" void rt_dma_check(CPU *cpu, RFunc orig) {
+    (void)orig;
+    const uint32_t self = cpu->r[0], timing = cpu->r[1];
+    static int logged;
+    for (uint32_t i = 0; i < 3; i++) {
+        if (i == self) continue;
+        uint32_t cnt = RD32(cpu, 0x040000B8u + 12 * i);
+        if (!(cnt & 0x80000000u)) continue;
+        uint32_t other = cnt & 0x38000000u;
+        if (other == 0 || other == timing) continue;
+        if ((other == 0x08000000u && timing == 0x10000000u) || (other == 0x10000000u && timing == 0x08000000u))
+            continue;
+        if (logged++ < 20)
+            fprintf(stderr, "[rt] DMA %u (timing %u) started while DMA %u (timing %u) is on: the game would stop here\n",
+                    self, timing >> 27, i, other >> 27);
+    }
+}
+
 // ---------------------------------------------------------------------------- system instructions
 
 extern "C" uint32_t rt_mrs(CPU *cpu, int spsr) {

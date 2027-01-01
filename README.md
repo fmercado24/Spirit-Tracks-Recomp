@@ -424,6 +424,13 @@ Los cambios de F1 > Juego son ganchos que el recompilador pone en el código gen
 y qué instrucción tiene que ser, para no parchear el sitio equivocado) y el C que se
 ejecuta justo antes, que llama al runtime (`runtime/gameplay.cpp`).
 
+El recompilador también envuelve `MIi_CheckAnotherAutoDMA` del SDK, que detiene el juego
+para siempre (`OS_Terminate`) si arranca un DMA automático mientras otro de otro tipo
+sigue activo. El juego lee archivos de la tarjeta en segundo plano mientras dibuja, y el
+código recompilado puede llegar a dibujar antes de que la lectura acabe en tiempo emulado
+(la pantalla se quedaba en negro tras el dúo del Santuario del Bosque). melonDS hace los
+dos DMA sin problema, así que el runtime solo lo apunta en el log (`runtime/machine.cpp`).
+
 ## Para desarrollo
 
 Variables de entorno de depuración (`runtime/frontend.cpp`): `ST_MAX_FRAMES`, `ST_FAST`,
