@@ -72,7 +72,7 @@ struct Config {
     // without), 30, 60 (the DS), or more, with the frames in between drawn by interpolation
     int fps_limit = 0;
     bool smooth_3d = false;        // frame interpolation (interp.cpp): the game's 30 fps 3D at the frames shown
-                                   // (one frame later), off unless asked for
+                                   // (one frame later); experimental (a few glitches left), so off unless asked for
     bool soft_threaded = true;     // software renderer on its own thread
     // NVIDIA (Windows): presentation through Vulkan, which DLSS Frame Generation needs
     bool present_vulkan = false;   // read at start: changing it takes a restart

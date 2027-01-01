@@ -69,8 +69,8 @@
       "defaults": { "fps_limit": "0" }
     },
     {
-      "id": "smooth_3d", "label": "Smooth 3D Motion", "group": "Display",
-      "help": "The game draws its 3D 30 times a second; this draws it in between too, for 60 frames a second and more. Needs the High quality renderer. The 3D shows one frame (1/60 s) later.",
+      "id": "smooth_3d", "label": "Smooth 3D Motion (Experimental)", "group": "Display",
+      "help": "The game draws its 3D 30 times a second; this draws it in between too, for 60 frames a second and more. Needs the High quality renderer. The 3D shows one frame (1/60 s) later. Experimental: a few objects can still look wrong for a moment.",
       "choices": [
         { "label": "Off", "set": { "smooth_3d": "0" } },
         { "label": "On", "set": { "smooth_3d": "1" } }

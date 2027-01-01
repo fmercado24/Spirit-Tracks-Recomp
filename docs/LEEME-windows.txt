@@ -124,7 +124,7 @@ MENÚ F1
 -------
   Gráficos   renderizador, resolución interna, mejora de texturas, suavizado
              de textos y menús, filtros, VSync, FPS (de 30 a ilimitados),
-             movimiento 3D fluido, NVIDIA (DLSS Frame
+             movimiento 3D fluido (experimental), NVIDIA (DLSS Frame
              Generation, Reflex)
   Pantallas  vertical como la DS, lado a lado, híbrida (una grande y el mapa
              pequeño al lado), una sola pantalla, separación, pantalla completa
@@ -162,12 +162,13 @@ que da la pantalla: en una de 72 Hz se ven 72, en una de 144 Hz, 144. Sin VSync,
 "ilimitado" llega a 1000 (con cortes en la imagen).
 
 El juego sigue funcionando a la velocidad de la DS (60 fotogramas por segundo) y
-dibuja el 3D 30 veces por segundo. "Movimiento 3D fluido" calcula dónde está
-cada polígono entre dos de esos dibujos, así que el 3D se mueve a 60 aunque el
-límite sea 60, y a más si la pantalla da más. Los textos, menús e iconos van
-como en la DS. Conviene saber:
-- Viene desactivado: para usarlo, márcalo en F1 > Gráficos o en los ajustes de
-  RecompLauncher (Smooth 3D Motion).
+dibuja el 3D 30 veces por segundo. "Movimiento 3D fluido (experimental)" calcula
+dónde está cada polígono entre dos de esos dibujos, así que el 3D se mueve a 60
+aunque el límite sea 60, y a más si la pantalla da más. Los textos, menús e
+iconos van como en la DS. Conviene saber:
+- Es experimental y viene desactivado: aún tiene algunos fallos (algún objeto que
+  se ve raro o se mueve mal un momento). Para probarlo, márcalo en F1 > Gráficos o
+  en los ajustes de RecompLauncher (Smooth 3D Motion).
 - Necesita el renderizador "Alta calidad (compute)".
 - El 3D se ve 1/60 de segundo más tarde, y por encima de 60 FPS toda la imagen
   unos milisegundos más (lo justo para que cada paso sea igual).
@@ -176,8 +177,8 @@ como en la DS. Conviene saber:
 - En los cortes de cámara y los cambios de escena el 3D se ve tal cual.
 - Si algún objeto se ve raro, desmárcalo: el juego se ve como en la DS.
 - Si por encima de 60 FPS se estropea toda la imagen, prueba con el límite a 60 o
-  desmarcando "Movimiento 3D fluido", y guarda spirit-tracks.log de esta carpeta
-  (justo después de que pase): ahí queda lo que ha hecho el programa.
+  desmarcando "Movimiento 3D fluido (experimental)", y guarda spirit-tracks.log de
+  esta carpeta (justo después de que pase): ahí queda lo que ha hecho el programa.
 - Con 30 se ve una imagen de cada dos (el juego no va más lento).
 - Con DLSS Frame Generation activo, las imágenes de más las genera DLSS.
 Con "Mostrar FPS" se ven las imágenes por segundo que llegan a la pantalla.
