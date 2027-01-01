@@ -11,19 +11,27 @@
 // frame (16.7 ms) of delay on the 3D, which reaches each new scene once the next arrives.
 //
 // What has no pair: a polygon clipped differently (other number of vertices) moves with
-// the nearest paired vertices around it (the rest of its model, the ground around); one
-// with nothing paired near (something new) is drawn where it is. A scene with little in
-// common with the previous one (a cut, a camera jump, games that alternate the 3D between
-// the screens) is shown as the game drew it, and so is everything the game did not draw
-// at 30 fps (menus, the 2D).
+// the nearest paired vertices around it (the rest of its model, the ground around), and
+// its depth changes as theirs did; one with nothing paired near (something new) moves and
+// changes its depth as its region of the screen did. A pair whose corners' places in the
+// texture disagree is two polygons (alike leaves of a palm), not one. A small model that
+// turns fast (a character turning round: many faces without a pair, those with one going
+// each its own way) keeps its new shape and only moves on the way, as one. A scene with
+// little in common with the previous one (a cut, a camera jump, games that alternate the
+// 3D between the screens) is shown as the game drew it, and so is everything the game did
+// not draw at 30 fps (menus, the 2D).
 //
 // Against tears while the camera moves: how the picture moved is measured region by
-// region (4x4), and a region that moved unlike every region around it was measured
-// wrong (a model coming into view at the edge, its alike faces paired one off) and takes
-// its neighbours' movement; each polygon goes by the regions' movements blended at where
-// it is (a zoom moves every place differently); and corners that polygons share (one
-// place, one depth) are given one movement, so neighbours paired in different ways do
-// not open cracks between them.
+// region (4x4), each region taking the movement most of its polygons bear out, near the
+// one it had before (runs of alike polygons paired one off, a wall's blocks or a cliff's
+// rows, and polygons coming into view at the screen's edge mislead the first measure);
+// each polygon goes by the regions' movements blended at where it is (a zoom moves every
+// place differently); and corners that polygons share (one place, one depth) are given
+// one movement and one change of depth, so neighbours paired in different ways do not
+// open cracks between them or come out in front of each other. Corners clipping made on
+// the screen's edges slide along them, and take the depth of the surface's point under
+// them (DepthPlane): a path lies just over the ground, and the ground cut by the screen's
+// edges must come nearer as the path does, or the path sinks under it on the way.
 //
 // Only the compute renderer draws these frames: melonDS's ComputeRenderer::RenderExtraFrame
 // (patches/melonDS-port.patch) draws a polygon list into textures of its own, so the
@@ -34,10 +42,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -58,9 +68,12 @@ constexpr long kMaxEdits = 600;       // polygons added and dropped beyond which
 constexpr int kAlong = 10 * 16;       // the most a vertex of a pair moves otherwise than its region...
 constexpr int kLoose = 3 * 16;        // ...and on average, for pairs out of the game's order
 constexpr int kMaxMove = 48 * 16;     // the most a paired vertex moves between scenes (1/16 pixels)
+constexpr int kTight = 4 * 16;        // how near a region's movement must take a polygon to an alike one
+constexpr size_t kMaxCand = 12;       // movements a region weighs
 constexpr int kNearVertex = 24 * 16;  // how near a paired vertex must be to lend its movement
 constexpr int kDonors = 5;            // paired vertices whose movement an unpaired one takes
 constexpr long kNearPolys = 32;       // looked for among this many polygons before and after
+constexpr int kMesh = 96 * 16;        // the widest and tallest a model that keeps its shape on the way is
 constexpr uint32_t kMaxGap = 4;       // emulated frames between scenes beyond which nothing is in between
 
 struct Poly {
@@ -72,6 +85,7 @@ struct Poly {
     // where each vertex was in the previous scene (paired) or is taken to have been (moved
     // with its neighbours)
     bool has_prev, has_depth;
+    uint8_t how;        // kUnplaced... below: how its previous place was found
     int32_t prev_hx[10], prev_hy[10];   // HiresPosition
     int32_t prev_fx[10], prev_fy[10];   // FinalPosition
     int32_t prev_z[10], prev_w[10];     // Position[2], Position[3] (with has_depth)
@@ -79,12 +93,17 @@ struct Poly {
     int32_t prev_col[10][3];            // cuts an edge, these change along with the position
 };
 
+enum : uint8_t { kUnplaced, kPairedInOrder, kPairedLoose, kMovedClipped, kMovedNear, kKeptShape };   // Poly::how
+
 struct Scene {
     std::vector<Poly> polys;   // in the order the game sent them
     std::vector<int> order;    // indices into polys, in the order melonDS draws them
     uint32_t frame = 0;        // the emulated frame it arrived on
     bool usable = false;       // paired well enough with the previous scene
     bool valid = false;
+    bool has_motion = false;   // how the picture moved since the previous scene, region by region
+    int32_t mdx[16], mdy[16];
+    int32_t gdx, gdy;          // and as a whole
 };
 
 Scene g_scenes[2];
@@ -143,11 +162,13 @@ void take(Scene &s, const melonDS::GPU3D &g3, uint32_t frame) {
                      d.p.TexPalette | (uint64_t)d.p.IsShadowMask << 40 | (uint64_t)d.p.FacingView << 41);
         d.sig = mix(d.kind, d.p.NumVertices);
         d.has_prev = d.has_depth = false;
+        d.how = kUnplaced;
         s.order[sent[k].second] = (int)k;
     }
     s.frame = frame;
     s.valid = true;
     s.usable = false;
+    s.has_motion = false;
 }
 
 // The longest common subsequence of two lists (Myers' O((N+M)D) diff), items i of the
@@ -214,6 +235,16 @@ int32_t median(std::vector<int32_t> &v) {
     return v[v.size() / 2];
 }
 
+// A polygon's area on screen in square pixels (at least 1): what it weighs in a region
+int64_t weight(const Poly &c) {
+    int64_t area = 0;
+    for (uint32_t v = 0, n = c.p.NumVertices; v < n; v++) {
+        const Vertex &a = c.v[v], &b = c.v[(v + 1) % n];
+        area += (int64_t)a.FinalPosition[0] * b.FinalPosition[1] - (int64_t)b.FinalPosition[0] * a.FinalPosition[1];
+    }
+    return std::max<int64_t>(1, std::abs(area) / 2);
+}
+
 // value, weight
 int32_t weighted_median(std::vector<std::pair<int32_t, int64_t>> &v) {
     std::sort(v.begin(), v.end());
@@ -230,47 +261,195 @@ int edges(const Vertex &v) {
            (v.HiresPosition[1] == 192 * 16) << 3;
 }
 
+// A quarter of the texture of c along S (k 0) or T (k 1), in texture coordinates (1/16 texel)
+int32_t quarter(const Poly &c, int k) { return (8 << ((c.p.TexParam >> (20 + 3 * k)) & 7)) * 16 / 4; }
+
 // The most any vertex of c moved otherwise than (mx, my) since p, p's list of vertices
-// turned by the best of rot (clipped polygons may start elsewhere); also the average.
+// turned by the best of rot (clipped polygons may start elsewhere); also the average. The
+// best turn lines up the most vertices of their own (not made by clipping) in both: one
+// that lined up every vertex with one clipping made would cost nothing, and leave the
+// polygon's own corners without their place and depth before.
 // Vertices made by clipping lie on the screen's edges and slide along them as the picture
-// moves: they only have to be near (kMaxMove) and on the same edge.
+// moves: they only have to be near (kMaxMove), and on the same edge if both are on one. A
+// polygon that starts to go off the screen has its corner inside before and on the edge
+// now (or the other way round): that corner must have crossed the edge.
+// A model's own corners keep their places in its texture, or all go the same way (a
+// texture that scrolls): corners whose places moved over a quarter of the texture, one
+// otherwise than another, or the only one, are another polygon's. Alike polygons close
+// together, whose number of corners clipping changed (a palm's leaves at the screen's
+// edge), are lined up one with the other, and one comes out in front of the other on
+// the way. Not for textures placed by the normals or the position (shiny things): those
+// places change as the model turns.
 int residual(const Poly &c, const Poly &p, int32_t mx, int32_t my, uint32_t &rot, int &average) {
     uint32_t n = c.p.NumVertices, rots = (c.clipped || p.clipped) ? n : 1;
-    int best = 1 << 30, best_total = 1 << 30;
+    bool placed = ((c.p.TexParam >> 26) & 7) && (c.p.TexParam >> 30) < 2;
+    int32_t qs = quarter(c, 0), qt = quarter(c, 1);
+    int best = 1 << 30, best_total = 1 << 30, best_own = -1;
     for (uint32_t r = 0; r < rots; r++) {
-        int largest = 0, total = 0;
+        int largest = 0, total = 0, own = 0;
+        int32_t ts = 0, tt = 0;   // how the first own corner's place in the texture moved
+        bool torn = false;
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &a = c.v[v], &b = p.v[(v + r) % n];
             int32_t ex = a.HiresPosition[0] - b.HiresPosition[0], ey = a.HiresPosition[1] - b.HiresPosition[1];
             if (a.Clipped || b.Clipped) {
                 int d = std::abs(ex) + std::abs(ey), ea = edges(a), eb = edges(b);
-                if (d > kMaxMove || ((ea | eb) && !(ea & eb))) largest = 1 << 29;
+                bool bad = d > kMaxMove || (ea && eb && !(ea & eb));
+                if (!bad && !ea != !eb) {
+                    // one on an edge and the other not: that one crossed the edge as the
+                    // polygon moved (brought into the other scene, it is beyond the edge
+                    // or about on it)
+                    int32_t qx = ea ? b.HiresPosition[0] + mx : a.HiresPosition[0] - mx;
+                    int32_t qy = ea ? b.HiresPosition[1] + my : a.HiresPosition[1] - my;
+                    int e = ea | eb, inside = 1 << 30;
+                    if (e & 1) inside = std::min(inside, qx);
+                    if (e & 2) inside = std::min(inside, 256 * 16 - qx);
+                    if (e & 4) inside = std::min(inside, qy);
+                    if (e & 8) inside = std::min(inside, 192 * 16 - qy);
+                    bad = inside > kTight;
+                }
+                if (bad) largest = 1 << 29;
                 total += d / 4;
                 continue;
             }
             int d = std::abs(ex - mx) + std::abs(ey - my);
             largest = std::max(largest, d);
             total += d;
+            int32_t ds = a.TexCoords[0] - b.TexCoords[0], dt = a.TexCoords[1] - b.TexCoords[1];
+            if (!own) ts = ds, tt = dt;
+            else if (std::abs(ds - ts) > qs || std::abs(dt - tt) > qt) torn = true;
+            own++;
         }
-        if (largest < best || (largest == best && total < best_total)) best = largest, best_total = total, rot = r;
+        if (placed && (torn || (own == 1 && (std::abs(ts) > qs || std::abs(tt) > qt)))) largest = 1 << 29;
+        bool fits = largest <= kAlong, best_fits = best <= kAlong;
+        if (fits != best_fits ? fits
+                              : own != best_own ? own > best_own : largest < best || (largest == best && total < best_total))
+            best = largest, best_total = total, best_own = own, rot = r;
     }
     average = best_total / (int)n;
     return best;
 }
 
+// How deep a polygon's surface lies all over the screen in the current scene: z/w and 1/w
+// go linearly across the picture of a flat polygon (fitted to its corners).
+// A corner that slides along the screen's edge (made by clipping) is another point of the
+// surface in each scene: while the polygon moved (mx, my), it moved only along the edge,
+// so the point under it at the start is the one now as far from it as the edge held it
+// back, and that point was as deep as it is now less the polygon's change of depth. Taken
+// as deep as the corner is now, a big floor polygon cut by the edge does not come nearer
+// as the floor around it does, and a path drawn just over it sinks under it on the way.
+struct DepthPlane {
+    bool ok = false;
+    double ox = 0, oy = 0, f[3] = {}, g[3] = {};   // z/w and 1/w = [0] x + [1] y + [2], in pixels from (ox, oy)
+
+    explicit DepthPlane(const Poly &c) {
+        uint32_t n = c.p.NumVertices;
+        if (n < 3 || n > 10) return;
+        ox = c.v[0].HiresPosition[0] / 16.0, oy = c.v[0].HiresPosition[1] / 16.0;
+        double m[3][3] = {}, bf[3] = {}, bg[3] = {};
+        for (uint32_t v = 0; v < n; v++) {
+            const Vertex &a = c.v[v];
+            if (a.Position[3] <= 0) return;
+            double r[3] = {a.HiresPosition[0] / 16.0 - ox, a.HiresPosition[1] / 16.0 - oy, 1.0};
+            double fv = (double)a.Position[2] / a.Position[3], gv = 1.0 / a.Position[3];
+            for (int i = 0; i < 3; i++) {
+                for (int k = 0; k < 3; k++) m[i][k] += r[i] * r[k];
+                bf[i] += r[i] * fv, bg[i] += r[i] * gv;
+            }
+        }
+        auto det3 = [](const double (&a)[3][3]) {
+            return a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+                   a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+        };
+        double d = det3(m);
+        if (d < 1.0) return;   // seen edge-on (under about a square pixel)
+        for (int i = 0; i < 3; i++) {
+            double mf[3][3], mg[3][3];
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 3; k++) mf[r][k] = k == i ? bf[r] : m[r][k], mg[r][k] = k == i ? bg[r] : m[r][k];
+            f[i] = det3(mf) / d, g[i] = det3(mg) / d;
+        }
+        ok = true;
+    }
+
+    // (Position[2], Position[3]) of the surface at a's place moved by (mx, my) (1/16
+    // pixels); a's own where that is not sound. From a's own depth, by how the depth goes
+    // across the polygon: one not quite flat (a cloth, a quad bent a little) lies off the
+    // fitted plane at its corners.
+    void at(const Vertex &a, int32_t mx, int32_t my, int32_t &z, int32_t &w) const {
+        z = a.Position[2], w = a.Position[3];
+        if (!ok || (!mx && !my) || w <= 0) return;
+        double px = mx / 16.0, py = my / 16.0;
+        double gv = 1.0 / w + g[0] * px + g[1] * py;
+        if (gv <= 0) return;
+        double wv = 1.0 / gv, zv = ((double)z / w + f[0] * px + f[1] * py) * wv;
+        // a few pixels away on a surface not seen edge-on: not far from a's own
+        if (std::abs(wv - w) > std::abs((double)w) / 4 + 16 || std::abs(zv - z) > std::abs((double)w) / 4 + 16) return;
+        z = (int32_t)std::lround(zv), w = (int32_t)std::lround(wv);
+    }
+};
+
 // A polygon without a pair, moved by (dx, dy) since the previous scene: where it was taken
 // to be. Vertices on the screen's edges (most of them put there by clipping) stay there
-// (else the screen's edge shows a gap while it moves), sliding along.
-void set_moved(Poly &c, const int32_t *dx, const int32_t *dy) {
+// (else the screen's edge shows a gap while it moves), sliding along. With dz, dw, its
+// depth changed so too (as the paired polygons around it did): a polygon that took its
+// place from its neighbours but kept the new scene's depth comes out in front of, or
+// behind, what lies close over it on the way (a light over the floor, a shadow).
+void set_moved(Poly &c, const int32_t *dx, const int32_t *dy, const int32_t *dz = nullptr, const int32_t *dw = nullptr) {
+    DepthPlane plane(c);
     for (uint32_t v = 0; v < c.p.NumVertices; v++) {
-        int e = edges(c.v[v]);
+        const Vertex &a = c.v[v];
+        int e = edges(a);
         int32_t mx = (e & 3) ? 0 : dx[v], my = (e & 12) ? 0 : dy[v];
-        c.prev_hx[v] = c.v[v].HiresPosition[0] - mx;
-        c.prev_hy[v] = c.v[v].HiresPosition[1] - my;
-        c.prev_fx[v] = c.v[v].FinalPosition[0] - (mx >> 4);
-        c.prev_fy[v] = c.v[v].FinalPosition[1] - (my >> 4);
+        c.prev_hx[v] = a.HiresPosition[0] - mx;
+        c.prev_hy[v] = a.HiresPosition[1] - my;
+        c.prev_fx[v] = a.FinalPosition[0] - (mx >> 4);
+        c.prev_fy[v] = a.FinalPosition[1] - (my >> 4);
+        if (!dz) continue;
+        int32_t z, w;   // the surface's point under it at the start (DepthPlane)
+        plane.at(a, dx[v] - mx, dy[v] - my, z, w);
+        c.prev_z[v] = z - dz[v];
+        c.prev_w[v] = w - dw[v];
+        c.prev_tc[v][0] = a.TexCoords[0];
+        c.prev_tc[v][1] = a.TexCoords[1];
+        for (int k = 0; k < 3; k++) c.prev_col[v][k] = a.FinalColor[k];
     }
     c.has_prev = true;
+    c.has_depth = dz != nullptr;
+}
+
+// Where a polygon's corner is (on screen, and its depth): the same for polygons that share it
+uint64_t corner(const Poly &c, uint32_t v) {
+    const Vertex &x = c.v[v];
+    return (uint64_t)(uint32_t)(x.HiresPosition[0] & 0x1FFF) | (uint64_t)(uint32_t)(x.HiresPosition[1] & 0xFFF) << 13 |
+           (uint64_t)((c.p.FinalZ[v] >> 12) & 0xFFF) << 25;
+}
+
+// The meshes of a scene, polygons joined by corners they share (not those clipping made,
+// on the screen's edges): for each polygon, the first polygon of its mesh
+std::vector<long> meshes(const Scene &s) {
+    long n = (long)s.polys.size();
+    std::vector<long> up((size_t)n);
+    for (long j = 0; j < n; j++) up[j] = j;
+    auto root = [&](long j) {
+        while (up[j] != j) j = up[j] = up[up[j]];
+        return j;
+    };
+    std::unordered_map<uint64_t, long> first;
+    for (long j = 0; j < n; j++) {
+        const Poly &c = s.polys[j];
+        if (c.p.NumVertices < 3 || c.p.NumVertices > 10) continue;
+        for (uint32_t v = 0; v < c.p.NumVertices; v++) {
+            if (c.v[v].Clipped) continue;
+            auto found = first.emplace(corner(c, v), j);
+            if (!found.second) {
+                long a = root(j), b = root(found.first->second);
+                up[std::max(a, b)] = std::min(a, b);
+            }
+        }
+    }
+    for (long j = 0; j < n; j++) up[j] = root(j);
+    return up;
 }
 
 // Corners that two or more polygons share (the same place on screen and the same depth:
@@ -278,11 +457,12 @@ void set_moved(Poly &c, const int32_t *dx, const int32_t *dy) {
 // them moved: a pair's own vertex before one clipping made, and either before one moved
 // with its neighbours; the median of those. Else the shared edge opens on the way (a
 // black crack across the picture) and a polygon stretches between its rightly and
-// wrongly placed corners.
+// wrongly placed corners. Their depth changes as one too, or a polygon whose corner kept
+// the new scene's depth comes out in front of the one over it along their edge.
 void weld(Scene &s) {
     struct Corner {
         int poly, vert, trust;
-        int32_t dx, dy;
+        int32_t dx, dy, dz, dw;
     };
     std::unordered_map<uint64_t, std::vector<Corner>> at;
     for (int j = 0; j < (int)s.polys.size(); j++) {
@@ -290,26 +470,38 @@ void weld(Scene &s) {
         if (!c.has_prev) continue;
         for (uint32_t v = 0; v < c.p.NumVertices && v < 10; v++) {
             const Vertex &x = c.v[v];
-            uint64_t key = (uint64_t)(uint32_t)(x.HiresPosition[0] & 0x1FFF) | (uint64_t)(uint32_t)(x.HiresPosition[1] & 0xFFF) << 13 |
-                           (uint64_t)((c.p.FinalZ[v] >> 12) & 0xFFF) << 25;
-            int trust = !c.has_depth ? 0 : x.Clipped ? 1 : 2;
-            at[key].push_back({j, (int)v, trust, x.HiresPosition[0] - c.prev_hx[v], x.HiresPosition[1] - c.prev_hy[v]});
+            uint64_t key = corner(c, v);
+            int trust = c.how > kPairedLoose ? 0 : x.Clipped ? 1 : 2;
+            at[key].push_back({j, (int)v, trust, x.HiresPosition[0] - c.prev_hx[v], x.HiresPosition[1] - c.prev_hy[v],
+                               c.has_depth ? x.Position[2] - c.prev_z[v] : 0, c.has_depth ? x.Position[3] - c.prev_w[v] : 0});
         }
     }
-    std::vector<int32_t> xs, ys;
+    std::vector<int32_t> xs, ys, zs, ws;
     for (auto &e : at) {
         std::vector<Corner> &g = e.second;
         if (g.size() < 2) continue;
         int best = 0;
         for (const Corner &k : g) best = std::max(best, k.trust);
-        xs.clear(), ys.clear();
+        xs.clear(), ys.clear(), zs.clear(), ws.clear();
         for (const Corner &k : g)
-            if (k.trust == best) xs.push_back(k.dx), ys.push_back(k.dy);
+            if (k.trust == best) {
+                xs.push_back(k.dx), ys.push_back(k.dy);
+                if (s.polys[k.poly].has_depth) zs.push_back(k.dz), ws.push_back(k.dw);
+            }
         int32_t dx = median(xs), dy = median(ys);
+        // and as deep: one corner's depth before is the other's. Not on the screen's edge:
+        // there each slides over its own surface (DepthPlane), and beyond the edge the
+        // surfaces part (a wall and a curtain before it, the sides of a pillar).
+        bool deep = !zs.empty() && !edges(s.polys[g[0].poly].v[g[0].vert]);
+        int32_t dz = deep ? median(zs) : 0, dw = deep ? median(ws) : 0;
         for (const Corner &k : g) {
-            if (k.dx == dx && k.dy == dy) continue;
             Poly &c = s.polys[k.poly];
             const Vertex &x = c.v[k.vert];
+            if (deep && c.has_depth) {
+                c.prev_z[k.vert] = x.Position[2] - dz;
+                c.prev_w[k.vert] = x.Position[3] - dw;
+            }
+            if (k.dx == dx && k.dy == dy) continue;
             c.prev_hx[k.vert] = x.HiresPosition[0] - dx;
             c.prev_hy[k.vert] = x.HiresPosition[1] - dy;
             c.prev_fx[k.vert] = x.FinalPosition[0] - (dx >> 4);
@@ -353,12 +545,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
                 k++;
             }
             if (!k || std::abs(sx / k) + std::abs(sy / k) > kMaxMove) continue;
-            int64_t area = 0;
-            for (uint32_t v = 0; v < n; v++) {
-                const Vertex &a = c.v[v], &b = c.v[(v + 1) % n];
-                area += (int64_t)a.FinalPosition[0] * b.FinalPosition[1] - (int64_t)b.FinalPosition[0] * a.FinalPosition[1];
-            }
-            int64_t w = std::max<int64_t>(1, std::abs(area) / 2);
+            int64_t w = weight(c);
             int r = Motion::region(c);
             xs[r].push_back({sx / k, w}), ys[r].push_back({sy / k, w});
             xs[16].push_back({sx / k, w}), ys[16].push_back({sy / k, w});
@@ -367,27 +554,148 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         int32_t gx = weighted_median(xs[16]), gy = weighted_median(ys[16]);
         int32_t rx[16], ry[16];
         for (int r = 0; r < 16; r++) {
-            bool few = xs[r].size() < 4;
-            rx[r] = few ? gx : weighted_median(xs[r]);
-            ry[r] = few ? gy : weighted_median(ys[r]);
+            rx[r] = xs[r].empty() ? gx : weighted_median(xs[r]);
+            ry[r] = ys[r].empty() ? gy : weighted_median(ys[r]);
         }
-        // The picture moves smoothly over the screen (a pan, a turn, a zoom): a region that
-        // moved much otherwise than the ones around it lined up wrong in the first pass
-        // (a model coming into view at the screen's edge, its alike faces one off: a pillar's
-        // faces paired with the faces above them), and it takes theirs. Else its polygons
-        // come from far away and tear from the rightly paired ones around them.
+        // That first lining up goes by signature alone, and among a run of alike polygons
+        // (the blocks of a wall, rows of floor tiles) it can line each up with the one a row
+        // off. So each region takes, of a few movements (its own from the lining up, the
+        // whole picture's, its neighbours', its own in the scenes before), the one its
+        // polygons bear out: under which most of its area has an alike polygon in prev just
+        // where that movement says it was (every corner within kTight). A run lined up one
+        // off bears its movement out only where the run goes on; the right movement, for
+        // every polygon that was there before. Then the movement of the polygons that bear
+        // it out (a zoom moves a region's polygons a little otherwise than its neighbours').
+        auto middle = [](const Poly &c, int32_t &x, int32_t &y) {
+            int32_t sx = 0, sy = 0, n = (int32_t)c.p.NumVertices;
+            for (int32_t v = 0; v < n; v++) sx += c.v[v].HiresPosition[0], sy += c.v[v].HiresPosition[1];
+            x = sx / n, y = sy / n;
+        };
+        auto cell = [](uint64_t sig, int32_t cx, int32_t cy) { return mix(sig, (uint64_t)(uint32_t)cx << 32 | (uint32_t)cy); };
+        std::vector<int32_t> pcx((size_t)np), pcy((size_t)np);
+        std::unordered_map<uint64_t, std::vector<long>> grid;   // prev's whole polygons by signature and 4-pixel cell
+        for (long i = 0; i < np; i++) {
+            const Poly &p = prev.polys[i];
+            if (p.clipped || p.p.NumVertices < 3 || p.p.NumVertices > 10) continue;
+            middle(p, pcx[i], pcy[i]);
+            grid[cell(p.sig, pcx[i] >> 6, pcy[i] >> 6)].push_back(i);
+        }
+        struct Mine {
+            long j;
+            int32_t x, y;
+            int64_t w;
+        };
+        std::vector<Mine> mine[16];
+        for (long j = 0; j < nc; j++) {
+            const Poly &c = cur.polys[j];
+            uint32_t n = c.p.NumVertices;
+            if (c.clipped || n < 3 || n > 10) continue;
+            Mine k{j, 0, 0, weight(c)};
+            middle(c, k.x, k.y);
+            mine[Motion::region(c)].push_back(k);
+        }
+        // whether (mx, my) takes k to an alike polygon of prev, and how far k's middle moved then
+        auto bears = [&](const Mine &k, int32_t mx, int32_t my, int32_t &dx, int32_t &dy) {
+            const Poly &c = cur.polys[k.j];
+            int32_t ex = (k.x - mx) >> 6, ey = (k.y - my) >> 6;
+            int best = kTight + 1;
+            for (int32_t cy = ey - 1; cy <= ey + 1; cy++)
+                for (int32_t cx = ex - 1; cx <= ex + 1; cx++) {
+                    auto found = grid.find(cell(c.sig, cx, cy));
+                    if (found == grid.end()) continue;
+                    for (long i : found->second) {
+                        uint32_t rot;
+                        int avg;
+                        int res = residual(c, prev.polys[i], mx, my, rot, avg);
+                        if (res < best) best = res, dx = k.x - pcx[i], dy = k.y - pcy[i];
+                    }
+                }
+            return best <= kTight;
+        };
+        bool before = prev.has_motion && prev.usable && cur.frame - prev.frame <= kMaxGap;
+        bool borne[16];
+        std::vector<std::pair<int32_t, int32_t>> cand;
+        std::vector<std::pair<int32_t, int64_t>> bx[kMaxCand], by[kMaxCand];   // what each candidate's polygons moved
         for (int r = 0; r < 16; r++) {
+            cand.clear();
+            auto add = [&](int32_t x, int32_t y) {
+                for (auto &e : cand)
+                    if (std::abs(e.first - x) + std::abs(e.second - y) <= 8) return;
+                if (cand.size() < kMaxCand) cand.push_back({x, y});
+            };
+            // where to look: the region's movement before, changed as the whole picture's
+            // did (the camera speeds up or slows down); the whole picture's after a cut
+            int32_t px = before ? prev.mdx[r] + gx - prev.gdx : gx, py = before ? prev.mdy[r] + gy - prev.gdy : gy;
+            add(px, py);
+            add(rx[r], ry[r]);
+            add(gx, gy);
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++) {
+                    int x = r % 4 + dx, y = r / 4 + dy;
+                    if ((dx || dy) && x >= 0 && x < 4 && y >= 0 && y < 4 && !xs[x + 4 * y].empty()) add(rx[x + 4 * y], ry[x + 4 * y]);
+                }
+            std::vector<int64_t> support(cand.size(), 0);
+            for (size_t e = 0; e < cand.size(); e++) {
+                bx[e].clear(), by[e].clear();
+                for (const Mine &k : mine[r]) {
+                    int32_t dx, dy;
+                    if (!bears(k, cand[e].first, cand[e].second, dx, dy)) continue;
+                    support[e] += k.w;
+                    bx[e].push_back({dx, k.w}), by[e].push_back({dy, k.w});
+                }
+            }
+            // The camera turns and pans smoothly: of the movements near that, the one best
+            // borne out, and of about as well borne out, the nearest. A far one only on
+            // strong grounds: several polygons, three quarters of the region's area and
+            // twice what any near one bears out. A run of alike polygons (the blocks of a
+            // wall, the rows of a cliff) bears out a movement a block off wherever it goes
+            // on, and polygons that come into view, cut by the screen's edge before, find
+            // nothing under the right one but often an alike one under a wrong one.
+            int64_t total = 0;
+            for (const Mine &k : mine[r]) total += k.w;
+            auto distant = [&](size_t e) { return std::abs(cand[e].first - px) + std::abs(cand[e].second - py) > kAlong; };
+            int64_t near_best = 0, far_best = 0;
+            for (size_t e = 0; e < cand.size(); e++) {
+                int64_t &b = distant(e) ? far_best : near_best;
+                b = std::max(b, support[e]);
+            }
+            bool go_far = mine[r].size() >= 4 && far_best * 4 >= total * 3 && far_best >= 2 * near_best;
+            borne[r] = (go_far ? far_best : near_best) > 0;
+            if (!borne[r]) {
+                if (before) mo.dx[r] = px, mo.dy[r] = py, borne[r] = true;
+                continue;
+            }
+            int64_t top = go_far ? far_best : near_best;
+            size_t pick = 0;
+            int pick_d = 1 << 30;
+            for (size_t e = 0; e < cand.size(); e++) {
+                int d = std::abs(cand[e].first - px) + std::abs(cand[e].second - py);
+                if (distant(e) == go_far && support[e] * 8 >= top * 7 && d < pick_d) pick = e, pick_d = d;
+            }
+            mo.dx[r] = weighted_median(bx[pick]);
+            mo.dy[r] = weighted_median(by[pick]);
+        }
+        // A region with nothing to bear anything out (only polygons the screen's edges cut,
+        // or none): its own movement if it has enough polygons and goes with the borne out
+        // regions around it (else theirs), the whole picture's if it has few.
+        for (int r = 0; r < 16; r++) {
+            if (borne[r]) continue;
             std::vector<int32_t> nx, ny;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++) {
                     int x = r % 4 + dx, y = r / 4 + dy;
-                    if ((dx || dy) && x >= 0 && x < 4 && y >= 0 && y < 4) nx.push_back(rx[x + 4 * y]), ny.push_back(ry[x + 4 * y]);
+                    if ((dx || dy) && x >= 0 && x < 4 && y >= 0 && y < 4 && borne[x + 4 * y])
+                        nx.push_back(mo.dx[x + 4 * y]), ny.push_back(mo.dy[x + 4 * y]);
                 }
-            int32_t mx = median(nx), my = median(ny);
-            bool odd = std::abs(rx[r] - mx) + std::abs(ry[r] - my) > kAlong;
-            mo.dx[r] = odd ? mx : rx[r];
-            mo.dy[r] = odd ? my : ry[r];
+            int32_t mx = nx.empty() ? gx : median(nx), my = ny.empty() ? gy : median(ny);
+            bool own = xs[r].size() >= 4 && std::abs(rx[r] - mx) + std::abs(ry[r] - my) <= kAlong;
+            mo.dx[r] = own ? rx[r] : mx;
+            mo.dy[r] = own ? ry[r] : my;
         }
+        cur.has_motion = true;
+        std::copy(mo.dx, mo.dx + 16, cur.mdx);
+        std::copy(mo.dy, mo.dy + 16, cur.mdy);
+        cur.gdx = gx, cur.gdy = gy;
     }
     // each polygon's: the regions' movements taken at their middles and blended across
     // the screen by where it is (a zoom or a turn moves every place differently)
@@ -401,23 +709,40 @@ void pair_scenes(const Scene &prev, Scene &cur) {
     };
     if (!align(np, nc, along, kMaxEdits, with)) return;
     std::vector<char> used((size_t)np, 0);
+    std::vector<std::pair<int32_t, int64_t>> dzs[17], dws[17];   // how the paired polygons' depth changed, by area
+    std::vector<long> no_own;   // pairs without a corner of their own in both scenes
     // A vertex clipping made (on the screen's edge) is another place of the surface in each
     // scene: what it was is where its surface was, moved as the polygon's own vertices
-    // moved (sliding along the edge), with what it has now (texture, depth, colour). Taken
-    // from the pair's vertex, the texture between the two places shifts across the polygon
-    // on the way (a big floor polygon with one vertex of its own waves).
-    auto take_pair = [&](long j, long i, uint32_t rot) {
+    // moved (sliding along the edge), with the texture and colour it has now, and the depth
+    // of the surface there (DepthPlane). Taken from the pair's vertex, the texture between
+    // the two places shifts across the polygon on the way (a big floor polygon with one
+    // vertex of its own waves).
+    auto take_pair = [&](long j, long i, uint32_t rot, int how) {
         Poly &c = cur.polys[j];
+        c.how = (uint8_t)how;
         const Poly &p = prev.polys[i];
         used[i] = 1;
         uint32_t n = c.p.NumVertices;
         int32_t sx = 0, sy = 0, k = 0;
+        int64_t sz = 0, sw = 0;
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &a = c.v[v], &q = p.v[(v + rot) % n];
             if (a.Clipped || q.Clipped) continue;
             sx += a.HiresPosition[0] - q.HiresPosition[0], sy += a.HiresPosition[1] - q.HiresPosition[1], k++;
+            sz += a.Position[2] - q.Position[2], sw += a.Position[3] - q.Position[3];
         }
         int32_t odx = k ? sx / k : mvx[j], ody = k ? sy / k : mvy[j];
+        int32_t odz = k ? (int32_t)(sz / k) : 0, odw = k ? (int32_t)(sw / k) : 0;
+        if (k) {
+            // by area, as the picture's movement: a character walking with the camera keeps
+            // its depth while the ground around it comes nearer
+            int r = Motion::region(c);
+            int64_t wt = weight(c);
+            dzs[r].push_back({odz, wt}), dws[r].push_back({odw, wt}), dzs[16].push_back({odz, wt}), dws[16].push_back({odw, wt});
+        } else {
+            no_own.push_back(j);   // its change of depth: its region's, once all are paired
+        }
+        std::optional<DepthPlane> plane;
         for (uint32_t v = 0; v < n; v++) {
             const Vertex &q = p.v[(v + rot) % n];
             if (c.v[v].Clipped || q.Clipped) {
@@ -428,8 +753,16 @@ void pair_scenes(const Scene &prev, Scene &cur) {
                 c.prev_hy[v] = a.HiresPosition[1] - my;
                 c.prev_fx[v] = a.FinalPosition[0] - (mx >> 4);
                 c.prev_fy[v] = a.FinalPosition[1] - (my >> 4);
-                c.prev_z[v] = a.Position[2];
-                c.prev_w[v] = a.Position[3];
+                // as deep as the polygon's own corners went: off the edge (its own corner,
+                // paired with one clipping made) from where it is, on it from the surface's
+                // point under it at the start (DepthPlane)
+                int32_t z = a.Position[2], w = a.Position[3];
+                if (e) {
+                    if (!plane) plane.emplace(c);
+                    plane->at(a, odx - mx, ody - my, z, w);
+                }
+                c.prev_z[v] = z - odz;
+                c.prev_w[v] = w - odw;
                 c.prev_tc[v][0] = a.TexCoords[0];
                 c.prev_tc[v][1] = a.TexCoords[1];
                 for (int q3 = 0; q3 < 3; q3++) c.prev_col[v][q3] = a.FinalColor[q3];
@@ -453,7 +786,7 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         uint32_t rot = 0;
         int avg;
         residual(cur.polys[j], prev.polys[with[j]], mvx[j], mvy[j], rot, avg);
-        take_pair(j, with[j], rot);
+        take_pair(j, with[j], rot, kPairedInOrder);
     }
     // the rest, out of order: the alike one that moved most like its region
     std::unordered_map<uint64_t, std::vector<long>> by_sig;
@@ -474,11 +807,32 @@ void pair_scenes(const Scene &prev, Scene &cur) {
             if (residual(c, prev.polys[i], mvx[j], mvy[j], rot, avg) > kAlong) continue;
             if (avg < best_avg) best = i, best_avg = avg, best_rot = rot;
         }
-        if (best >= 0) take_pair(j, best, best_rot);
+        if (best >= 0) take_pair(j, best, best_rot, kPairedLoose);
+    }
+    // A pair whose corners clipping made in one scene or the other (a big floor polygon
+    // across the screen, cut by its edges) shows nothing of how its depth changed: as the
+    // paired polygons around it did. Else the floor comes nearer and it does not, and what
+    // lies just over it (a path) sinks under it on the way.
+    int32_t rz[17] = {}, rw[17] = {};
+    for (int r = 0; r < 17; r++)
+        if (!dzs[r].empty()) rz[r] = weighted_median(dzs[r]), rw[r] = weighted_median(dws[r]);
+    auto region_depth = [&](const Poly &c, int32_t &dz, int32_t &dw) {
+        int r = Motion::region(c);
+        if (dzs[r].empty()) r = 16;
+        dz = rz[r], dw = rw[r];
+        return !dzs[r].empty();
+    };
+    for (long j : no_own) {
+        Poly &c = cur.polys[j];
+        int32_t dz, dw;
+        if (!region_depth(c, dz, dw)) break;
+        for (uint32_t v = 0; v < c.p.NumVertices; v++) c.prev_z[v] -= dz, c.prev_w[v] -= dw;
     }
     // Clipped polygons that gained or lost vertices (a big floor polygon at the screen's
     // edge): moved as much as the vertices they share with an alike clipped polygon of
-    // prev, the ones clipping did not make.
+    // prev, the ones clipping did not make. Their depth changes as their region's: the
+    // vertex nearest where one went can be an alike polygon's (the next block of a wall),
+    // as far on the screen but not as deep.
     std::unordered_map<uint64_t, std::vector<long>> by_kind;
     for (long i = 0; i < np; i++)
         if (!used[i] && prev.polys[i].clipped) by_kind[prev.polys[i].kind].push_back(i);
@@ -518,9 +872,11 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         }
         if (best < 0) continue;
         used[best] = 1;
-        int32_t dx[10], dy[10];
-        for (uint32_t v = 0; v < n; v++) dx[v] = best_dx, dy[v] = best_dy;
-        set_moved(c, dx, dy);
+        int32_t dx[10], dy[10], dz[10], dw[10], rdz, rdw;
+        bool deep = region_depth(c, rdz, rdw);
+        for (uint32_t v = 0; v < n; v++) dx[v] = best_dx, dy[v] = best_dy, dz[v] = rdz, dw[v] = rdw;
+        set_moved(c, dx, dy, deep ? dz : nullptr, deep ? dw : nullptr);
+        c.how = kMovedClipped;
         moved++;
     }
     // The rest move like the paired vertices nearest to theirs among the polygons around
@@ -533,16 +889,19 @@ void pair_scenes(const Scene &prev, Scene &cur) {
         if (c.has_prev || n < 1 || n > 10) continue;
         int32_t mx = mvx[j], my = mvy[j];
         long lo = std::max(0L, j - kNearPolys), hi = std::min(nc, j + kNearPolys + 1);
-        int32_t dx[10], dy[10];
+        constexpr int32_t kNoDepth = INT32_MIN;
+        int32_t dx[10], dy[10], dz[10], dw[10];
+        int deep = 0;
+        std::fill(dz, dz + 10, kNoDepth);
         for (uint32_t v = 0; v < n; v++) {
             struct Near {
                 int d;
-                int32_t x, y;
+                int32_t x, y, z, w;
             } donor[kDonors];
             int k = 0;
             for (long i = lo; i < hi; i++) {
                 const Poly &q = cur.polys[i];
-                if (!q.has_depth) continue;   // paired ones only...
+                if (q.how != kPairedInOrder && q.how != kPairedLoose) continue;   // paired ones only...
                 for (uint32_t u = 0; u < q.p.NumVertices; u++) {
                     if (q.v[u].Clipped) continue;   // ...and their own vertices: those of clipping slide
                     int d = std::abs(q.v[u].HiresPosition[0] - c.v[v].HiresPosition[0]) +
@@ -550,18 +909,146 @@ void pair_scenes(const Scene &prev, Scene &cur) {
                     if (d > kNearVertex || (k == kDonors && d >= donor[k - 1].d)) continue;
                     int at = k < kDonors ? k++ : k - 1;
                     while (at > 0 && donor[at - 1].d > d) donor[at] = donor[at - 1], at--;
-                    donor[at] = {d, q.v[u].HiresPosition[0] - q.prev_hx[u], q.v[u].HiresPosition[1] - q.prev_hy[u]};
+                    donor[at] = {d, q.v[u].HiresPosition[0] - q.prev_hx[u], q.v[u].HiresPosition[1] - q.prev_hy[u],
+                                 q.v[u].Position[2] - q.prev_z[u], q.v[u].Position[3] - q.prev_w[u]};
                 }
             }
             dx[v] = mx, dy[v] = my;
             if (!k) continue;
-            std::vector<int32_t> xs, ys;
-            for (int i = 0; i < k; i++) xs.push_back(donor[i].x), ys.push_back(donor[i].y);
+            std::vector<int32_t> xs, ys, zs, ws;
+            for (int i = 0; i < k; i++) xs.push_back(donor[i].x), ys.push_back(donor[i].y), zs.push_back(donor[i].z), ws.push_back(donor[i].w);
             int32_t ax = median(xs), ay = median(ys);
             if (std::abs(ax - mx) + std::abs(ay - my) <= kAlong) dx[v] = ax, dy[v] = ay;
+            dz[v] = median(zs), dw[v] = median(ws), deep++;
         }
-        set_moved(c, dx, dy);
+        // the depth's change where no paired vertex was near: the others' (none near any:
+        // its region's, as a pair without corners of its own)
+        if (deep < (int)n) {
+            int32_t z, w;
+            if (deep) {
+                std::vector<int32_t> zs, ws;
+                for (uint32_t v = 0; v < n; v++)
+                    if (dz[v] != kNoDepth) zs.push_back(dz[v]), ws.push_back(dw[v]);
+                z = median(zs), w = median(ws);
+            } else if (region_depth(c, z, w)) {
+                deep = (int)n;
+            }
+            for (uint32_t v = 0; v < n && deep; v++)
+                if (dz[v] == kNoDepth) dz[v] = z, dw[v] = w;
+        }
+        // It keeps its shape where its corners' movements part by over half as much as the
+        // corners lie apart: all go as their median. Around a model that turns fast (a
+        // character turning round) the paired corners nearest to each of a small triangle's
+        // move each their own way, and the triangle stretched between them shows as a spike
+        // or a wedge of another colour. The ground's big polygons, whose far and near
+        // corners move otherwise as the camera goes, part far less than they lie apart.
+        bool strained = false;
+        for (uint32_t u = 0; u < n && !strained; u++)
+            for (uint32_t v = u + 1; v < n && !strained; v++) {
+                int apart = std::abs(c.v[u].HiresPosition[0] - c.v[v].HiresPosition[0]) +
+                            std::abs(c.v[u].HiresPosition[1] - c.v[v].HiresPosition[1]);
+                strained = 2 * (std::abs(dx[u] - dx[v]) + std::abs(dy[u] - dy[v])) > apart + 16;
+            }
+        if (strained) {
+            std::vector<int32_t> xs(dx, dx + n), ys(dy, dy + n), zs(dz, dz + n), ws(dw, dw + n);
+            int32_t ax = median(xs), ay = median(ys), az = deep ? median(zs) : 0, aw = deep ? median(ws) : 0;
+            for (uint32_t v = 0; v < n; v++) dx[v] = ax, dy[v] = ay, dz[v] = az, dw[v] = aw;
+        }
+        set_moved(c, dx, dy, deep ? dz : nullptr, deep ? dw : nullptr);
+        c.how = kMovedNear;
         moved++;
+    }
+    // A model that turns fast (a character turning round) shows many faces in one scene
+    // that it had turned away in the other, which have no pair, and the faces it shows in
+    // both go each its own way: on the way its faces stretch into spikes, and what lies
+    // inside (the inside of a cap) shows through where faces of the other scene are
+    // missing. A small mesh (polygons joined by corners they share) with a quarter of its
+    // area or more without a pair keeps its new shape on the way, and so does the rest of
+    // its model: the small meshes sent close to it that overlap it on the screen (a face
+    // under a helmet). The model only moves and changes its depth, as one, as its paired
+    // corners did on the whole (else as its region); its parts going each their own way,
+    // the face would come out from under the helmet.
+    {
+        const std::vector<long> mesh = meshes(cur);
+        struct Mesh {
+            int64_t area = 0, loose = 0;
+            long count = 0, lo = LONG_MAX, hi = -1;   // and its polygons' places in the game's order
+            int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+            std::vector<std::pair<int32_t, int64_t>> mx, my, mz, mw;   // its paired own corners' movement, by area
+            bool little() const { return x1 - x0 <= kMesh && y1 - y0 <= kMesh; }
+        };
+        std::unordered_map<long, Mesh> parts;   // by mesh
+        for (long j = 0; j < nc; j++) {
+            const Poly &c = cur.polys[j];
+            if (!c.has_prev || c.p.NumVertices < 3) continue;
+            Mesh &m = parts[mesh[j]];
+            int64_t w = weight(c);
+            m.area += w, m.count++, m.lo = std::min(m.lo, j), m.hi = j;
+            if (c.how >= kMovedClipped) m.loose += w;
+            for (uint32_t v = 0; v < c.p.NumVertices; v++) {
+                const Vertex &a = c.v[v];
+                m.x0 = std::min(m.x0, a.HiresPosition[0]), m.x1 = std::max(m.x1, a.HiresPosition[0]);
+                m.y0 = std::min(m.y0, a.HiresPosition[1]), m.y1 = std::max(m.y1, a.HiresPosition[1]);
+                if (c.how >= kMovedClipped || a.Clipped) continue;
+                m.mx.push_back({a.HiresPosition[0] - c.prev_hx[v], w}), m.my.push_back({a.HiresPosition[1] - c.prev_hy[v], w});
+                m.mz.push_back({a.Position[2] - c.prev_z[v], w}), m.mw.push_back({a.Position[3] - c.prev_w[v], w});
+            }
+        }
+        std::unordered_map<long, long> model;   // the meshes that keep their shape: by mesh, one of its model
+        for (auto &e : parts)
+            if (e.second.count >= 4 && e.second.loose * 4 >= e.second.area && e.second.little()) model[e.first] = e.first;
+        std::vector<long> turning;
+        for (auto &e : model) turning.push_back(e.first);
+        auto top = [&](long k) {
+            while (model[k] != k) k = model[k] = model[model[k]];
+            return k;
+        };
+        for (long a : turning) {
+            const Mesh &ka = parts[a];
+            for (auto &e : parts) {
+                const Mesh &m = e.second;
+                if (e.first == a || !m.little()) continue;
+                if (m.hi < ka.lo - kNearPolys || m.lo > ka.hi + kNearPolys) continue;
+                if (m.x1 < ka.x0 || m.x0 > ka.x1 || m.y1 < ka.y0 || m.y0 > ka.y1) continue;
+                if (!model.count(e.first)) {
+                    model[e.first] = top(a);
+                } else {
+                    long x = top(e.first), y = top(a);
+                    if (x != y) model[std::max(x, y)] = std::min(x, y);
+                }
+            }
+        }
+        struct Model {
+            std::vector<std::pair<int32_t, int64_t>> mx, my, mz, mw;
+            bool deep = false;
+            int32_t dx = 0, dy = 0, dz = 0, dw = 0;
+        };
+        std::unordered_map<long, Model> models;
+        for (auto &e : model) {
+            Model &g = models[top(e.first)];
+            const Mesh &m = parts[e.first];
+            g.mx.insert(g.mx.end(), m.mx.begin(), m.mx.end()), g.my.insert(g.my.end(), m.my.begin(), m.my.end());
+            g.mz.insert(g.mz.end(), m.mz.begin(), m.mz.end()), g.mw.insert(g.mw.end(), m.mw.begin(), m.mw.end());
+        }
+        for (auto &e : models) {
+            Model &g = e.second;
+            if (!g.mx.empty()) {
+                g.dx = weighted_median(g.mx), g.dy = weighted_median(g.my);
+                g.dz = weighted_median(g.mz), g.dw = weighted_median(g.mw), g.deep = true;
+            } else {
+                g.dx = mvx[e.first], g.dy = mvy[e.first];
+                g.deep = region_depth(cur.polys[e.first], g.dz, g.dw);
+            }
+        }
+        for (long j = 0; j < nc; j++) {
+            Poly &c = cur.polys[j];
+            if (!c.has_prev || c.p.NumVertices < 3 || !model.count(mesh[j])) continue;
+            const Model &g = models[top(mesh[j])];
+            int32_t dx[10], dy[10], dz[10], dw[10];
+            for (uint32_t v = 0; v < c.p.NumVertices; v++) dx[v] = g.dx, dy[v] = g.dy, dz[v] = g.dz, dw[v] = g.dw;
+            set_moved(c, dx, dy, g.deep ? dz : nullptr, g.deep ? dw : nullptr);
+            c.how = kKeptShape;
+        }
     }
     weld(cur);
     // a cut, a new camera, the 3D on the other screen: nothing in between
@@ -669,6 +1156,16 @@ void build(const Scene &s, float t) {
         }
         g_list[r] = &o;
         if (!c.has_prev) continue;
+        // The texture goes from where it was on the polygon only while no corner's place in
+        // it moved over a quarter of the texture: a static model's own corners keep theirs.
+        // More is a texture going round (scrolling past its wrap) or a pair made with the
+        // polygon's neighbour (a floor tile with one corner of its own on the screen, the
+        // one it shares with the tile next to it): with only some corners on their way there
+        // the texture is squeezed across the polygon (dark wedges).
+        bool tc_way[2] = {true, true};
+        for (int k = 0; k < 2; k++)
+            for (uint32_t v = 0; v < nv; v++)
+                if (std::abs(c.v[v].TexCoords[k] - c.prev_tc[v][k]) > quarter(c, k)) tc_way[k] = false;
         for (uint32_t v = 0; v < nv; v++) {
             Vertex &x = verts[v];
             x.HiresPosition[0] = lerp(c.prev_hx[v], x.HiresPosition[0], t);
@@ -683,9 +1180,8 @@ void build(const Scene &s, float t) {
             if (!c.has_depth) continue;
             x.Position[2] = lerp(c.prev_z[v], x.Position[2], t);
             x.Position[3] = lerp(c.prev_w[v], x.Position[3], t);
-            for (int k = 0; k < 2; k++)   // not across a scrolling texture's wrap
-                if (std::abs(x.TexCoords[k] - c.prev_tc[v][k]) < 4096)
-                    x.TexCoords[k] = (int16_t)lerp(c.prev_tc[v][k], x.TexCoords[k], t);
+            for (int k = 0; k < 2; k++)
+                if (tc_way[k]) x.TexCoords[k] = (int16_t)lerp(c.prev_tc[v][k], x.TexCoords[k], t);
             for (int k = 0; k < 3; k++) x.FinalColor[k] = lerp(c.prev_col[v][k], x.FinalColor[k], t);
         }
         // Corners in a row on one edge of the screen keep their order along it: each slides
