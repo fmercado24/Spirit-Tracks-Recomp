@@ -174,9 +174,12 @@ los valores de fábrica, borra ese archivo.
 
 Idioma: el juego sale en el idioma del ordenador si es uno de los suyos (inglés,
 francés, alemán, italiano o español; la versión de Estados Unidos solo trae
-inglés, francés y español) y si no, en inglés. Se cambia en F1 >
-Sistema > Idioma del juego y se aplica al reiniciar; la partida sirve en
-cualquiera de ellos. Este menú está siempre en español.
+inglés, francés y español) o si hay un paquete de idioma para él (ver PAQUETES DE
+IDIOMA), y si no, en inglés. Se cambia en F1 > Sistema > Idioma del juego y se
+aplica al reiniciar; la partida sirve en cualquiera de ellos.
+El menú F1, la primera pantalla y los avisos del programa están en español,
+inglés o portugués: el del ordenador, o el que elijas en F1 > Sistema > Idioma
+del menú (cambia al momento).
 
 Resolución automática: el 3D se dibuja a unas dos veces la resolución de la
 ventana (con supermuestreo). Si la tarjeta gráfica no llega a 60 FPS, la baja
@@ -316,6 +319,32 @@ Para sustituir texturas por otras dibujadas a mano:
   3. Pulsa "Recargar" en F1 > Gráficos.
 La carpeta texturas está junto al programa; con RecompLauncher, en su carpeta de
 datos (el botón "Open Texture Packs Folder" de la página del juego la abre).
+
+
+PAQUETES DE IDIOMA
+------------------
+Un paquete de idioma pone el juego en un idioma que no trae, como el portugués.
+Es una carpeta dentro de la carpeta idiomas, junto al programa (con
+RecompLauncher, en su carpeta de datos: el botón "Open Language Packs Folder" de
+la página del juego la abre):
+  idiomas/pt/idioma.ini       su nombre, para qué idioma del ordenador es y qué
+                              idioma del juego sustituye (name=, language=, base=)
+  idiomas/pt/Message/*.txt    los textos, un archivo por cada uno del juego
+  idiomas/pt/archivos/        (opcional) archivos que sustituyen a los de la ROM
+Con la carpeta en su sitio, el paquete aparece en F1 > Sistema > Idioma del juego
+(y en Game Language de RecompLauncher; allí "Português" busca la carpeta pt), y
+se aplica al reiniciar. Si el ordenador está en el idioma del paquete y el juego
+no lo trae, se usa solo.
+Al arrancar, el programa pone los textos del paquete en lugar de los del idioma
+que sustituye, en memoria: la ROM no cambia y la partida sirve igual. Las letras
+que no tienen las fuentes del juego (ã õ Ã Õ) las dibuja a partir de otras. Lo
+que en el juego es una imagen y no texto (el "¡Toca la pantalla!" del título, los
+botones Menú, Guardar, Inventario y Mapa...) sigue en el idioma sustituido, salvo
+que el paquete traiga esas imágenes en archivos. Si el paquete no sirve para tu
+versión o tiene un error, el juego arranca sin él y lo dice en pantalla y en
+spirit-tracks.log.
+El programa no trae ningún paquete. Se hacen con los textos de la propia ROM, con
+la herramienta tools/langpack.py del código fuente (ver el README en GitHub).
 
 
 CON RECOMPLAUNCHER

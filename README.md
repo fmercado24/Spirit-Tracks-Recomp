@@ -24,8 +24,9 @@ Proyecto de aficionados, no oficial: no está afiliado a Nintendo ni cuenta con 
 
 El juego sale en inglés, francés, alemán, italiano o español con la versión europea, y en
 inglés, francés o español con la de Estados Unidos: de serie, el idioma del ordenador (o
-inglés), y se cambia en F1 > Sistema o en los ajustes de RecompLauncher. El menú F1 del
-port está en español.
+inglés), y se cambia en F1 > Sistema o en los ajustes de RecompLauncher. Otros idiomas se
+añaden con paquetes de idioma (ver *Paquetes de idioma*). El menú F1, la primera pantalla y
+los avisos del port están en español, inglés y portugués (F1 > Sistema > Idioma del menú).
 
 La versión de Linux funciona en cualquier Linux de 64 bits con glibc 2.35 o más nueva
 (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5...), con X11 o Wayland. Por ahora solo
@@ -47,8 +48,10 @@ runs the European ROM (BKIP) and the US ROM (BKIE), telling them apart by the RO
 and each one carries a `recomplauncher.json`, so it can also be installed with
 [RecompLauncher](https://recomplauncher.com). The game runs in English, French, German,
 Italian or Spanish (the US release: English, French or Spanish; your computer's language
-by default; F1 > Sistema > Idioma del juego, or the launcher's settings), while the
-port's F1 menu is in Spanish. The
+by default; F1 > Sistema > Idioma del juego, or the launcher's settings). Other languages
+can be added with language packs, plain text files made from your own ROM with
+`tools/langpack.py` (see *Paquetes de idioma*). The port's F1 menu, first screen and
+messages are in Spanish, English or Portuguese. The
 documentation is in Spanish; the build steps are under *Compilar y jugar en Ubuntu / WSL*,
 *Versión para Windows* and *Versión para Linux*. Licence: GPL-3.0.
 
@@ -64,6 +67,11 @@ que se le da: lo reconoce por el código del juego y la suma de comprobación de
 cabecera. En el PC del jugador no se recompila nada. Las partidas (`.sav`) de una versión
 sirven en la otra. La red local y el cooperativo solo juntan copias de la misma versión.
 La versión japonesa (BKIJ) todavía no funciona: cambian unas 870 funciones.
+
+Con una ROM que no puede usar, el programa dice por qué (no es una ROM de DS, es otro
+juego, es otra versión, o es Spirit Tracks con el código cambiado: un hack o un volcado
+defectuoso, que se ve en el CRC32 del código) y qué versiones sirven. RecompLauncher lo
+comprueba al instalar con `--check-rom` (ver *Opciones del programa*).
 
 **Cómo se añade una versión** (`tools/recomp/regions.py`): el mapa de funciones del
 proyecto de decompilación es el de la europea. Para otra versión, cada función se busca
@@ -118,6 +126,10 @@ y cada versión tiene su tabla de módulos (`RProgram`, en `gen/<versión>/dispa
 - [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
 - [x] Idioma del juego: los cinco de la versión europea, los tres de la estadounidense (el de
       la DS se elige al arrancar, `language` en el ini)
+- [x] Paquetes de idioma (`idiomas/`, `tools/langpack.py`): el juego en otro idioma desde
+      archivos de texto, sin cambiar la ROM
+- [x] Menú F1, primera pantalla y avisos en español, inglés y portugués (`runtime/i18n_text.inc`)
+- [x] Aviso claro con una ROM que no sirve (otro juego, otra versión, hack o volcado defectuoso)
 - [ ] Sonido y micrófono: implementados, falta comprobarlos jugando
 - [ ] Partida completa de principio a fin
 
@@ -355,6 +367,9 @@ spirit-tracks [--game=ROM.nds] [--data=CARPETA]
   otro `.sav`). RecompLauncher la da en `RECOMPLAUNCHER_DATA` (su carpeta `recompdata`),
   que se usa cuando no hay `--data`. Sin ninguna de las dos, todo va junto al programa y
   la partida junto a la ROM.
+- `--check-rom=ROM.nds`: solo comprueba la ROM, sin abrir ventana, y escribe en una línea
+  si sirve o por qué no (con las versiones que sí); termina con 0 o con 20. Es el paso
+  `prepare` de `recomplauncher.json`.
 - Con `RECOMPLAUNCHER_MODE=bigpicture` (el modo de pantalla completa del launcher) se
   abre a pantalla completa sin cambiar la preferencia guardada.
 - Termina con 0 si todo va bien, y si no: 20, la ROM no es la de este juego; 21, no se
@@ -362,6 +377,53 @@ spirit-tracks [--game=ROM.nds] [--data=CARPETA]
   cargar el cartucho. En Linux el registro solo se escribe en archivo con `--data` (o
   `RECOMPLAUNCHER_DATA`) o en la versión de `tools/build_linux.sh`; si no, va a la
   terminal.
+
+## Paquetes de idioma
+
+Un paquete pone los textos del juego en otro idioma. Es una carpeta en `idiomas/`, en la
+carpeta de datos del programa (junto a `spirit-tracks.ini`; con RecompLauncher, en
+`recompdata`, con el botón *Open Language Packs Folder*):
+
+```text
+idiomas/pt/
+    idioma.ini        name=Português (Brasil)
+                      language=pt     el idioma del ordenador para el que es
+                      base=es         el idioma del juego que sustituye (es, en, fr, de, it)
+    Message/*.txt     los textos de <base>/Message/*.bmg, un archivo por cada uno
+    archivos/...      opcional: archivos que sustituyen al de la ROM con la misma ruta
+```
+
+Al arrancar, `runtime/langpack.cpp` rehace la ROM en memoria con los mensajes del paquete
+en lugar de los del idioma base (el archivo de la ROM no cambia) y añade a las fuentes las
+letras que les faltan cuando se pueden hacer con otras (ã õ Ã Õ, con a o A O y la tilde
+de ñ Ñ). Los paquetes salen en F1 > Sistema > Idioma del juego (`language_pack` en el
+ini); *El del ordenador* elige uno si el ordenador prefiere su idioma y el juego no lo
+trae. En RecompLauncher, *Game Language > Português* es el paquete `pt`. Si un paquete no
+sirve para la versión de la ROM o tiene un error, el juego arranca sin él y lo avisa. Lo
+que en el juego es una imagen (el «¡Toca la pantalla!» del título, los botones Menú,
+Guardar, Inventario y Mapa...) no está en los mensajes: sigue en el idioma base, salvo que
+el paquete traiga esas imágenes en `archivos/`.
+
+Cada archivo de texto tiene los mensajes en orden, cada uno tras una línea `@número`, con
+sus saltos de línea. Los códigos del juego (colores, pausas, el nombre del jugador,
+respuestas...) se escriben `[grupo.tipo:parámetros]` y se dejan como están; en
+`[4.1:0000|rupias|rupia|rupias]` se traducen las palabras (0, 1 y varias). Una página de
+diálogo son tres líneas de unos 180 píxeles (dos en las escenas): las líneas vacías
+rellenan el final de una página, y la línea que sigue a una página llena empieza otra.
+
+```sh
+python3 tools/langpack.py export ROM.nds mi-paquete --base es   # los textos de tu ROM, para traducir
+python3 tools/langpack.py check mi-paquete EUR.nds [USA.nds]     # lo que esté mal
+```
+
+`check` dice los mensajes que no existen, los códigos que no coinciden con los del mismo
+mensaje en alguna de las ROM, las letras que las fuentes no tienen, las líneas más anchas
+que el cuadro y las líneas vacías que empiezan una página. Un paquete hecho con el
+español europeo sirve para la versión de Estados Unidos (y al revés): se aceptan los
+códigos de cualquiera de las dos.
+
+El repositorio no trae ningún paquete: los textos salen de la ROM, así que un paquete es
+de quien lo hace, y no se sube aquí.
 
 ## Controles por defecto
 
