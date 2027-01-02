@@ -74,6 +74,9 @@ documentation is in Spanish; the build steps are under *Compilar y jugar en Ubun
 - [x] Cambios de jugabilidad opcionales (F1 > Juego): velocidad de Link
 - [x] Con mando: el tren (palancas, silbato, cañón, mirar alrededor) y la espada (ataque al
       enemigo más cercano, ataque giratorio y gran ataque circular)
+- [x] Con mando: los objetos se apuntan con el stick izquierdo (mantener el botón, soltar para
+      usarlo) y las respuestas se eligen con la cruceta; explicado en F1 > Cómo jugar
+- [x] Panel táctil del DualSense (PS5) y del DualShock 4 (PS4) como pantalla táctil de la DS
 - [x] Sensibilidad y zona muerta de cada stick por separado
 - [x] Pantalla híbrida con minimapa (16:9) que se pone en vertical cuando el juego usa las dos
 - [x] Resolución automática que mide el tiempo de la tarjeta gráfica (pensado para una RTX 2060)
@@ -330,7 +333,8 @@ spirit-tracks [--game=ROM.nds] [--data=CARPETA]
 Todo se cambia en **F1 > Controles** (teclado y mando), donde también se elige la forma
 de jugar:
 
-- **Mando: sin pantalla táctil** (la de fábrica). Link se mueve con el stick y los botones
+- **Mando: sin pantalla táctil** (la de fábrica, experimental; F1 > Cómo jugar lo explica
+  con los nombres de los botones del mando conectado). Link se mueve con el stick y los botones
   hacen lo que en la DS se hace tocando la pantalla: el port los convierte en el toque o
   el gesto equivalente (`runtime/padtouch.cpp`). Hablar toca a la persona más cercana
   hacia la que mira Link; la espada toca al enemigo más cercano (Link salta hacia él) o
@@ -339,8 +343,14 @@ de jugar:
   izquierdo mueve la palanca de marchas (arriba / abajo, una marcha por empujón) y la del
   desvío (izquierda / derecha), la voltereta tira del silbato, la espada dispara el cañón y
   el stick derecho mira alrededor (deslizando el lápiz desde el borde de la pantalla, como
-  en la DS). Fuera del control directo de Link (menús, diálogos, escenas, o con un objeto
-  preparado), esos botones son A, B e Y de la DS y el stick hace de cruceta. Lo dice el
+  en la DS). Los objetos: mantener el botón de objeto pulsa la R de la DS (Link saca el
+  objeto) y el stick izquierdo mueve un punto de mira (al principio, el enemigo más cercano);
+  al soltarlo se hace el gesto del objeto hacia allí: un toque (arco, bombas), un trazo
+  desde Link (látigo; bumerán y Báculo de las Arenas por el camino del punto de mira) o el
+  lápiz mantenido mientras se sopla (Vórtice del viento). Las preguntas: se buscan en la OAM
+  de la pantalla táctil las filas de globos de respuesta; la cruceta elige una y Hablar la
+  toca. Fuera del control directo de Link (menús, diálogos, escenas), esos botones son A, B
+  e Y de la DS y el stick hace de cruceta. Lo dice el
   jugador de tierra (`0x027e0478`, el que apunta `*(0x027e0ce0) + 0x40`): sus marcas de
   `+0x104` cuando el juego lleva a Link (bit 2), no le deja moverse (10), mueve a Zelda (5)
   o tiene un objeto fuera (8 y 9); las demás (Zelda acompañándole en la Torre) no cuentan.
@@ -355,11 +365,12 @@ Forma "Mando: sin pantalla táctil" (los botones del mando por posición, como e
 | Hablar, mirar, pasar mensajes (A) | Botón derecho | X |
 | Espada: tajo; mantener y soltar, ataque giratorio (Y) | Botón izquierdo | A |
 | Voltereta (B) | Botón inferior | Z |
-| Sacar el objeto equipado (R) | Botón superior | S |
+| Usar objeto: mantener, apuntar con el stick, soltar (R) | Botón superior | S |
 | Barra de menús (Y) / mapa (B) | LB / RB | Q / W |
 | Cruceta de la DS | Cruceta | I, J, K, L |
 | Start / Select | Start / Back | Intro / Retroceso |
-| Tocar la pantalla (objetos, respuestas, mapa, flauta) | Stick derecho mueve un puntero, gatillo derecho toca | Ratón |
+| Elegir una respuesta | Cruceta (o stick) y Hablar | Flechas y X |
+| Tocar la pantalla (mapa, flauta...) | Stick derecho mueve un puntero, gatillo derecho toca; panel táctil | Ratón |
 | Soplar al micrófono | Gatillo izquierdo | M (mantener) |
 
 Forma "Pantalla táctil":
@@ -370,12 +381,18 @@ Forma "Pantalla táctil":
 | A / B / X / Y | X / Z / S / A | Botón derecho / inferior / superior / izquierdo |
 | L / R | Q / W | LB / RB |
 | Start / Select | Intro / Retroceso | Start / Back |
-| Pantalla táctil | Ratón (clic izquierdo) sobre la pantalla de abajo | Stick derecho mueve un puntero, gatillo derecho toca |
+| Pantalla táctil | Ratón (clic izquierdo) sobre la pantalla de abajo | Stick derecho mueve un puntero, gatillo derecho toca; panel táctil |
 | Soplar al micrófono | M (mantener) | Gatillo izquierdo |
 
 Cada stick tiene su sensibilidad y su zona muerta (F1 > Controles). La flauta se desliza
-arrastrando con el ratón o con el puntero (gatillo derecho pulsado) y se sopla con el
-gatillo izquierdo o la M (o con el micrófono del PC, F1 > Sonido).
+arrastrando con el ratón, con el puntero (gatillo derecho pulsado) o con el dedo en el panel
+táctil, y se sopla con el gatillo izquierdo o la M (o con el micrófono del PC, F1 > Sonido).
+
+El panel táctil del DualSense y del DualShock 4 (SDL3, `SDL_GetGamepadTouchpadFinger`) es la
+pantalla de abajo, en las dos formas: "Toca donde está el dedo" (la de fábrica) o "El dedo
+mueve el puntero" (pulsar el panel toca), en F1 > Controles (`touchpad=1` / `2`, `0` lo
+desactiva). Por Bluetooth, el port pide a SDL los informes completos del mando
+(`SDL_HINT_JOYSTICK_ENHANCED_REPORTS`). Con Steam Input activo el panel no llega al juego.
 
 En las dos: F1 o Esc (o el botón Home del mando), menú. Tab o clic del stick derecho,
 avance rápido (mantener). F3 o clic del stick izquierdo, intercambiar pantallas. F11,

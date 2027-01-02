@@ -152,12 +152,22 @@
     },
     {
       "id": "control_style", "label": "How to Play", "group": "Controls",
-      "help": "With a gamepad, buttons do what the stylus does on the DS: talk, sword, roll and the train's levers.",
+      "help": "With a gamepad, buttons do what the stylus does on the DS: talk, sword, roll, items aimed with the left stick, answers and the train's levers. Experimental. In the game, F1 > Cómo jugar explains it with your gamepad's buttons.",
       "choices": [
-        { "label": "Gamepad, no touch screen", "set": { "control_style": "1" } },
+        { "label": "Gamepad, no touch screen (Experimental)", "set": { "control_style": "1" } },
         { "label": "Touch screen, like the DS", "set": { "control_style": "0" } }
       ],
       "defaults": { "control_style": "1" }
+    },
+    {
+      "id": "touchpad", "label": "PlayStation Touchpad", "group": "Controls",
+      "help": "The touchpad of a DualSense (PS5) or DualShock 4 (PS4) is the DS's touch screen. With Steam open, turn off Steam Input for this game or the touchpad won't reach it.",
+      "choices": [
+        { "label": "Touch where the finger is", "set": { "touchpad": "1" } },
+        { "label": "Finger moves a pointer, click touches", "set": { "touchpad": "2" } },
+        { "label": "Off", "set": { "touchpad": "0" } }
+      ],
+      "defaults": { "touchpad": "1" }
     },
     {
       "id": "link_speed", "label": "Link's Speed (%)", "group": "Gameplay",

@@ -28,34 +28,50 @@ CONTROLES (se cambian en F1 > Controles)
 ----------------------------------------
 Hay dos formas de jugar; se elige arriba del todo en F1 > Controles.
 
-"Mando: sin pantalla táctil" (la de fábrica): Link se mueve con el stick y los
-botones hacen lo que en la DS se hace tocando la pantalla. "Hablar" toca a la
-persona más cercana hacia la que mira Link (y pasa los mensajes). "Espada" ataca
-al enemigo más cercano (Link salta hacia él, como al tocarlo en la DS) o, si no
-hay ninguno, da un tajo hacia donde mira; mantenlo y suéltalo para el ataque
-giratorio, y con el Esgrimidorium, mantenido casi un segundo, sale el gran ataque
-circular. "Voltereta" es el doble toque. En el tren los botones conducen (ver EL
-TREN). En los menús, diálogos y escenas, y mientras Link tiene un objeto
-preparado ("Guardar" arriba a la derecha), esos botones son A, B e Y de la DS y el
-stick hace de cruceta. Lo que no tiene botón (usar algunos objetos, elegir una
-respuesta, dibujar en el mapa, la flauta) se hace con el ratón o con el puntero
-del stick derecho.
+"Mando: sin pantalla táctil" (la de fábrica) es EXPERIMENTAL: Spirit Tracks se
+hizo para el lápiz, y aquí los botones hacen esos toques por ti. Puede que algo no
+responda como esperas; la pantalla de abajo siempre se puede tocar como en la DS
+(con el ratón, el puntero del stick derecho o el panel táctil del mando). Todo se
+explica también dentro del juego, en F1 > Cómo jugar, con los nombres de los
+botones de tu mando.
+
+  A pie      Link se mueve con el stick. "Hablar" habla con la persona más cercana
+             hacia la que mira Link, o mira, coge o lanza lo que tiene delante (y
+             pasa los mensajes). "Espada" salta hacia el enemigo más cercano y le
+             ataca o, sin ninguno, da un tajo hacia donde mira; mantenlo y suéltalo
+             para el ataque giratorio (con el Esgrimidorium, casi un segundo: el
+             gran ataque circular). "Voltereta" es el doble toque.
+  Objetos    Mantén "Usar objeto": Link saca el objeto y aparece un punto de mira.
+             Apunta con el stick izquierdo (si no lo mueves, apunta al enemigo más
+             cercano) y suelta el botón para usarlo: la flecha va, o la bomba cae,
+             en el punto de mira; el látigo se lanza hacia él; el bumerán y el
+             Báculo de las Arenas siguen el camino que hagas con el stick (muévelo
+             en curva y el bumerán da la vuelta); el Vórtice del viento sopla solo
+             al soltar. "Espada" con el objeto fuera lo usa y sigue apuntando;
+             "Voltereta" lo guarda sin usarlo.
+  Preguntas  La cruceta (o el stick) arriba y abajo mueve una flecha por las
+             respuestas; "Hablar" elige la señalada.
+  El tren    Los botones conducen (ver EL TREN).
+En los menús, el inventario y las escenas, esos botones son A, B e Y de la DS y
+el stick hace de cruceta. Lo que no tiene botón (dibujar la ruta en el mapa, la
+flauta, guiar a Zelda) se hace tocando la pantalla.
 
 Los botones del mando van por posición, como en uno de Nintendo; entre paréntesis,
-su nombre en un mando de Xbox.
+su nombre en un mando de Xbox y en uno de PlayStation.
 
                      Mando                          Teclado
   Mover a Link       Stick izquierdo                Flechas (Mayús izq.: andar)
-  Hablar / A         Botón derecho (B)              X
-  Espada / Y         Botón izquierdo (X)            A
-  Voltereta / B      Botón inferior (A)             Z
-  Sacar el objeto    Botón superior (Y)             S
-  Barra de menús     LB                             Q
-  Mapa               RB                             W
+  Hablar / A         Botón derecho (B / Círculo)    X
+  Espada / Y         Botón izquierdo (X / Cuadrado) A
+  Voltereta / B      Botón inferior (A / Cruz)      Z
+  Usar objeto        Botón superior (Y / Triángulo) S
+  Barra de menús     LB / L1                        Q
+  Mapa               RB / R1                        W
   Cruceta de la DS   Cruceta                        I J K L
   Start / Select     Start / Back                   Intro / Retroceso
   Tocar la pantalla  Stick derecho mueve un puntero, Ratón (clic izquierdo
-                     gatillo derecho toca           sobre la pantalla de abajo)
+                     gatillo derecho toca; o el     sobre la pantalla de abajo)
+                     panel táctil (PlayStation)
   Soplar (flauta)    Gatillo izquierdo              M
 
 "Pantalla táctil (como en la DS)": los botones son los de la consola.
@@ -71,7 +87,8 @@ su nombre en un mando de Xbox.
   Soplar (flauta) M                Gatillo izquierdo
   Tocar pantalla  Ratón (clic izquierdo sobre la pantalla de abajo)
                                    Stick derecho mueve un puntero,
-                                   gatillo derecho toca
+                                   gatillo derecho toca; o el panel
+                                   táctil (PlayStation)
 
 En las dos:
   Avance rápido   Tab (mantener)   Clic del stick derecho
@@ -80,14 +97,26 @@ En las dos:
   Pantalla completa F11
   Menú            F1 o Esc         Botón central (Guide / Home)
 
-Si vienes de una versión anterior del port, la primera vez se pasa a la forma
-"Mando: sin pantalla táctil" con sus controles de fábrica; para volver a la de
-antes, elige "Pantalla táctil" en F1 > Controles.
+Si vienes de una versión anterior del port, el botón que sacaba el objeto pasa a
+ser "Usar objeto", con la misma tecla y el mismo botón.
 
 Cada stick tiene su sensibilidad y su zona muerta (F1 > Controles, abajo). Con
 más sensibilidad, el izquierdo hace correr a Link inclinándolo menos y el derecho
 mueve el puntero más deprisa. Si Link o el puntero se mueven solos, sube la zona
 muerta de ese stick.
+
+PANEL TÁCTIL (DualSense de PS5 y DualShock 4 de PS4)
+El panel táctil del mando es la pantalla de abajo de la DS: cada punto del panel es
+un punto de la pantalla, y un puntero muestra dónde está el dedo. Sirve en las dos
+formas de jugar. Se elige en F1 > Controles (o F1 > Cómo jugar):
+  Toca donde está el dedo   (la de fábrica) apoyar el dedo es tocar, como con el
+                            lápiz: para la ruta o la flauta, arrastra el dedo.
+  El dedo mueve el puntero  apoyar el dedo solo mueve el puntero; pulsar el panel
+                            (hundirlo hasta el clic) toca. Más preciso para
+                            botones pequeños.
+  Desactivado
+Va por cable USB y por Bluetooth. Con Steam abierto, desactiva Steam Input para
+este juego (en sus propiedades, Mando), o el panel no llega al juego.
 
 
 EL TREN (forma "Mando: sin pantalla táctil")
@@ -101,23 +130,23 @@ EL TREN (forma "Mando: sin pantalla táctil")
   Cañón               Espada: dispara al enemigo más cercano.
   Mirar alrededor     Stick derecho. La vista se queda donde la dejas, como en
                       la DS.
-  Mensajes            Hablar (A) los pasa. Para elegir una respuesta, el stick
-                      derecho vuelve a mover el puntero mientras hay un mensaje:
-                      apunta a la respuesta y toca con el gatillo derecho.
+  Mensajes            Hablar los pasa. Las respuestas se eligen con la cruceta
+                      (o el stick) y Hablar, como a pie.
   Menú / mapa         LB / RB, como a pie.
-Con el puntero o el ratón también se puede tocar todo, como en la DS. Si juegas
+Con el puntero, el ratón o el panel táctil también se puede tocar todo, como en
+la DS. Si juegas
 como zurdo (el juego lo pregunta), los controles se dan la vuelta solos.
 
 
 LA FLAUTA
 ---------
-La flauta se desliza arrastrando: con el ratón, o con el puntero del mando (mueve
-el stick derecho con el gatillo derecho pulsado) hasta que la nota que quieres
-quede en el centro. Para soplar, mantén "Soplar" (gatillo izquierdo o la tecla M)
-mientras quieras que suene, o marca F1 > Sonido > "Usar el micrófono del PC" y sopla
-de verdad. "Soplar" sirve para todo lo que en la DS se hace soplando al micrófono,
-como el Remolino. Para dejar de tocar, toca el botón de volver (abajo a la
-izquierda).
+La flauta se desliza arrastrando: con el ratón, con el puntero del mando (mueve
+el stick derecho con el gatillo derecho pulsado) o con el dedo en el panel táctil,
+hasta que la nota que quieres quede en el centro. Para soplar, mantén "Soplar"
+(gatillo izquierdo o la tecla M) mientras quieras que suene, o marca F1 > Sonido >
+"Usar el micrófono del PC" y sopla de verdad. "Soplar" sirve para todo lo que en la
+DS se hace soplando al micrófono, como el Vórtice del viento. Para dejar de tocar,
+toca el botón de volver (abajo a la izquierda).
 
 
 MENÚ F1
@@ -129,7 +158,8 @@ MENÚ F1
   Pantallas  vertical como la DS, lado a lado, híbrida (una grande y el mapa
              pequeño al lado), una sola pantalla, separación, pantalla completa
   Controles  teclado y mando: clic en un control y pulsa la tecla o el botón;
-             sensibilidad y zona muerta de cada stick
+             panel táctil; sensibilidad y zona muerta de cada stick
+  Cómo jugar cómo se juega con mando (experimental), con los botones del tuyo
   Juego      velocidad de Link (cambios sobre el juego original)
   Trucos     corazones, rupias, objetos, munición, pociones...
   Red local  jugar con otra partida de la red: progreso, mundo y ver al otro
