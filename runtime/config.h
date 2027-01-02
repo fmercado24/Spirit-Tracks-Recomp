@@ -136,6 +136,10 @@ struct Config {
     // the game's language, which the game takes from the DS's settings when it starts:
     // kLangAuto = the computer's, if the game has it (else English), or one of these
     int language = kLangAuto;
+    // a language pack (folder idiomas/<name>, langpack.cpp) whose texts replace those of
+    // one of the game's languages; empty = none
+    std::string language_pack;
+    int menu_language = 0;         // the port's own texts (i18n.h): kUiAuto, kUiSpanish...
     // files: chosen by the user (first-start screen or F1 > Sistema), never searched for
     std::string rom;               // the game's ROM
     std::string save;              // save file; empty = default_save_path (ui.h)

@@ -2,11 +2,15 @@
 // language the game is to use), then the recompiled ARM9 program.
 //
 //   spirit-tracks [rom.nds] [--game=rom.nds] [--data=folder]
+//   spirit-tracks --check-rom=rom.nds
 // Without a ROM the ROM is the one the user picked before (kept in the ini); the first
 // time, or when that file is gone, the program asks for it (setup.cpp) instead of
 // searching the disk. The save file goes next to the ROM (.sav) unless the user chose
 // another one. --data (or RECOMPLAUNCHER_DATA, set by RecompLauncher) is the one folder
 // the program writes to: settings, log, screenshots, texture packs and the save.
+// --check-rom only checks a ROM, without a window, for RecompLauncher's setup step
+// (recomplauncher.json "prepare"): it prints "wrong-input game <why>" and exits with 20
+// when it is not one this program runs, with the versions that are.
 //
 // Exit codes (named in recomplauncher.json): 20 not the ROM this port runs, 21 the ROM
 // can't be read, 22 no usable OpenGL / window, 23 melonDS refused the ROM.
@@ -26,6 +30,7 @@
 #include "NDSCart.h"
 #include "SPI_Firmware.h"
 #include "config.h"
+#include "i18n.h"
 #include "machine.h"
 #include "ui.h"
 #include "version.h"
@@ -104,12 +109,31 @@ void open_log() {
     if (FILE *f = freopen(log.c_str(), "w", stderr)) setvbuf(f, nullptr, _IONBF, 0);
 }
 
+// --check-rom: the launcher shows the last lines printed, the reason on one line.
+int check_rom(const std::string &path) {
+    rt::ui_language_set(rt::kUiAuto);
+    const RProgram *prog = nullptr;
+    std::string why = rt::rom_problem(path, &prog);
+    if (why.empty()) {
+        printf("%s\n", rt::trf("Correcto: Zelda: Spirit Tracks, versión de %s.", rt::tr(prog->name)).c_str());
+        fflush(stdout);
+        return 0;
+    }
+    for (char &ch : why)
+        if (ch == '\n') ch = ' ';
+    size_t dbl;
+    while ((dbl = why.find("  ")) != std::string::npos) why.erase(dbl, 1);
+    printf("wrong-input game %s\n", why.c_str());
+    fflush(stdout);
+    return kExitRom;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
     rt::frontend_keep_args(argc, argv);   // for a restart (F1 > Sistema)
     // the ROM (--game=path, --game path, or the path alone) and the data folder
-    std::string game_arg, data_arg, bad_args;
+    std::string game_arg, data_arg, check_arg, bad_args;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto option = [&](const char *name, std::string &out) {
@@ -124,10 +148,11 @@ int main(int argc, char **argv) {
             }
             return false;
         };
-        if (option("--game", game_arg) || option("--data", data_arg)) continue;
+        if (option("--game", game_arg) || option("--data", data_arg) || option("--check-rom", check_arg)) continue;
         if (!a.empty() && a[0] != '-') game_arg = a;
         else bad_args += " " + a;
     }
+    if (!check_arg.empty()) return check_rom(absolute(check_arg));
     if (data_arg.empty())
         if (const char *v = getenv("RECOMPLAUNCHER_DATA")) data_arg = v;
     rt::set_data_dir(data_arg);
@@ -146,6 +171,7 @@ int main(int argc, char **argv) {
     }
 #endif
     rt::config_load();
+    rt::ui_language_set(rt::g_cfg.menu_language);
     // RecompLauncher's Big Picture mode (a controller and a TV): full screen, this time
     if (const char *mode = getenv("RECOMPLAUNCHER_MODE"))
         if (strcmp(mode, "bigpicture") == 0 && !rt::g_cfg.fullscreen) rt::g_cfg.fullscreen = rt::g_fullscreen_once = true;
@@ -171,7 +197,7 @@ int main(int argc, char **argv) {
         rom_path = rt::g_cfg.rom;
         if (!rom_path.empty()) {
             std::string why = rt::rom_problem(rom_path);
-            if (!why.empty()) notice = "No he podido usar el juego que elegiste la última vez: elígelo de nuevo.";
+            if (!why.empty()) notice = rt::tr("No he podido usar el juego que elegiste la última vez: elígelo de nuevo.");
         }
         if (rom_path.empty() || !notice.empty() || getenv("ST_SETUP_SHOT")) {
             if (!rt::setup_choose_game(rom_path, save_choice, notice)) return 0;
@@ -181,12 +207,13 @@ int main(int argc, char **argv) {
     u32 rom_len = 0;
     std::unique_ptr<u8[]> rom = read_file(rom_path, rom_len);
     if (!rom) {
-        error_box("No se pudo leer la ROM: " + rom_path);
+        error_box(rt::trf("No se pudo leer la ROM: %s", rom_path.c_str()));
         return kExitRomRead;
     }
-    rt::g_game = rom_len >= 0x200 ? rt::program_for_rom(rom.get()) : nullptr;   // the version of the game
+    // the version of the game (checked again: the file may have changed since it was chosen)
+    std::string why = rt::rom_problem_data(rom.get(), rom_len, &rt::g_game);
     if (!rt::g_game) {
-        error_box(rt::rom_problem(rom_path) + "\n\n" + rom_path);
+        error_box(why + "\n\n" + rom_path);
         return kExitRom;
     }
     fprintf(stderr, "[rt] game: %s (%s)\n", rt::g_game->name, rt::g_game->gamecode);
@@ -228,7 +255,7 @@ int main(int argc, char **argv) {
     }
     auto cart = NDSCart::ParseROM(std::move(rom), rom_len, nullptr, std::move(cart_args));
     if (!cart) {
-        error_box("melonDS no pudo cargar la ROM.");
+        error_box(rt::tr("melonDS no pudo cargar la ROM."));
         return kExitCart;
     }
     m->SetNDSCart(std::move(cart));

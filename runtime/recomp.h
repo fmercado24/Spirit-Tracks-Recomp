@@ -140,6 +140,8 @@ typedef struct RProgram {
     const char *name;                /* Europa, Estados Unidos */
     uint32_t header_crc;             /* the ROM header's CRC-16: how its ROM is recognised */
     uint32_t languages;              /* bit n: DS language n (1 English ... 5 Spanish) */
+    uint32_t rom_crc;                /* CRC-32 of the whole ROM (the known dump) */
+    uint32_t code_crc;               /* CRC-32 of its code (tools/ndsrom.py code_crc32) */
     const RModule *modules;
     uint32_t module_count;
     RGameAddrs addrs;

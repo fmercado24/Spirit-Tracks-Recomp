@@ -15,6 +15,7 @@
 #include "GPU_OpenGL.h"
 #include "OpenGLSupport.h"
 #include "config.h"
+#include "i18n.h"
 #include "interp.h"
 #include "machine.h"
 #include "padtouch.h"
@@ -305,12 +306,12 @@ bool video_init(SDL_Window *win, SDL_Window *gl_win, std::string &error) {
         if (g_gl) break;
     }
     if (!g_gl) {
-        error = std::string("No se pudo crear un contexto OpenGL 3.2: ") + SDL_GetError();
+        error = trf("No se pudo crear un contexto OpenGL 3.2: %s", SDL_GetError());
         return false;
     }
     SDL_GL_MakeCurrent(gl_win, g_gl);
     if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
-        error = "No se pudieron cargar las funciones de OpenGL.";
+        error = tr("No se pudieron cargar las funciones de OpenGL.");
         return false;
     }
     GLint major = 0, minor = 0;
@@ -330,11 +331,11 @@ bool video_init(SDL_Window *win, SDL_Window *gl_win, std::string &error) {
         g_cfg.auto_limit_gpu = g_gpu;
     }
     if (g_gl_version < 32) {
-        error = "Se necesita OpenGL 3.2 o superior (la tarjeta gráfica tiene " + g_glver + ").";
+        error = trf("Se necesita OpenGL 3.2 o superior (la tarjeta gráfica tiene %s).", g_glver.c_str());
         return false;
     }
     if (!make_program()) {
-        error = "No se pudo compilar el shader de presentación.";
+        error = tr("No se pudo compilar el shader de presentación.");
         return false;
     }
     g_gpu_t.on = g_gl_version >= 33 && glad_glGetQueryObjectui64v;

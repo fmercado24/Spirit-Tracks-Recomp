@@ -17,6 +17,7 @@
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
+#include "i18n.h"
 #include "interp.h"
 #include "machine.h"
 #include "netsync.h"
@@ -158,10 +159,10 @@ std::string pad_name(int b) {
     bool ps = f == kFamilyPlayStation, xbox = f == kFamilyXbox || f == kFamilyOther, nin = f == kFamilyNintendo;
     if (pad && b >= SDL_GAMEPAD_BUTTON_SOUTH && b <= SDL_GAMEPAD_BUTTON_NORTH) {
         switch (SDL_GetGamepadButtonLabel(pad, (SDL_GamepadButton)b)) {
-        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "Cruz";
-        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "Círculo";
-        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "Cuadrado";
-        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triángulo";
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return tr("Cruz");
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return tr("Círculo");
+        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return tr("Cuadrado");
+        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return tr("Triángulo");
         case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
         case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
         case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
@@ -173,24 +174,24 @@ std::string pad_name(int b) {
     case kPadNone: return "-";
     case kPadLeftTrigger: return ps ? "L2" : xbox ? "LT" : nin ? "ZL" : "ZL / LT";
     case kPadRightTrigger: return ps ? "R2" : xbox ? "RT" : nin ? "ZR" : "ZR / RT";
-    case SDL_GAMEPAD_BUTTON_SOUTH: return "Abajo (B / A Xbox)";
-    case SDL_GAMEPAD_BUTTON_EAST: return "Derecha (A / B Xbox)";
-    case SDL_GAMEPAD_BUTTON_WEST: return "Izquierda (Y / X Xbox)";
-    case SDL_GAMEPAD_BUTTON_NORTH: return "Arriba (X / Y Xbox)";
+    case SDL_GAMEPAD_BUTTON_SOUTH: return tr("Abajo (B / A Xbox)");
+    case SDL_GAMEPAD_BUTTON_EAST: return tr("Derecha (A / B Xbox)");
+    case SDL_GAMEPAD_BUTTON_WEST: return tr("Izquierda (Y / X Xbox)");
+    case SDL_GAMEPAD_BUTTON_NORTH: return tr("Arriba (X / Y Xbox)");
     case SDL_GAMEPAD_BUTTON_BACK:
         return ps ? (SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5 ? "Create" : "Share") : xbox ? "View"
                : nin ? "-" : "Select / Back";
     case SDL_GAMEPAD_BUTTON_START: return ps ? "Options" : xbox ? "Menu" : nin ? "+" : "Start";
     case SDL_GAMEPAD_BUTTON_GUIDE: return ps ? "PS" : xbox ? "Xbox" : nin ? "Home" : "Guide / Home";
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ps ? "L3" : "Clic stick izq.";
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ps ? "R3" : "Clic stick der.";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ps ? "L3" : tr("Clic stick izq.");
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ps ? "R3" : tr("Clic stick der.");
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return ps ? "L1" : xbox ? "LB" : nin ? "L" : "L / LB";
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return ps ? "R1" : xbox ? "RB" : nin ? "R" : "R / RB";
-    case SDL_GAMEPAD_BUTTON_DPAD_UP: return "Cruceta arriba";
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "Cruceta abajo";
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "Cruceta izquierda";
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "Cruceta derecha";
-    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Pulsar el panel táctil";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return tr("Cruceta arriba");
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return tr("Cruceta abajo");
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return tr("Cruceta izquierda");
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return tr("Cruceta derecha");
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return tr("Pulsar el panel táctil");
     default: {
         const char *n = SDL_GetGamepadStringForButton((SDL_GamepadButton)b);
         return n ? n : "?";
@@ -203,9 +204,9 @@ std::string bound(int a) {
     const Config &c = g_cfg;
     std::string pad = c.pad[a] != kPadNone ? pad_name(c.pad[a]) : "";
     std::string key = c.key[a] > 0 ? key_name(c.key[a]) : "";
-    if (pad.empty()) return key.empty() ? "(sin asignar)" : "tecla " + key;
+    if (pad.empty()) return key.empty() ? std::string(tr("(sin asignar)")) : trf("tecla %s", key.c_str());
     if (key.empty()) return pad;
-    return pad + " (tecla " + key + ")";
+    return trf("%s (tecla %s)", pad.c_str(), key.c_str());
 }
 
 // ------------------------------------------------------------------ pages
@@ -218,69 +219,69 @@ void page_nvidia() {
     bool vulkan = video_vulkan();
 #ifdef _WIN32
     const ImVec4 warn(1.0f, 0.8f, 0.4f, 1.0f);
-    const char *presenters[] = {"OpenGL", "Vulkan (para DLSS Frame Generation)"};
+    const char *presenters[] = {"OpenGL", tr("Vulkan (para DLSS Frame Generation)")};
     int pv = c.present_vulkan ? 1 : 0;
-    if (combo("Presentación", &pv, presenters, 2)) {
+    if (combo(tr("Presentación"), &pv, presenters, 2)) {
         c.present_vulkan = pv == 1;
         config_save();
     }
-    help_marker("Cómo llega la imagen a la pantalla. El juego dibuja siempre con OpenGL; con Vulkan, la "
-                "imagen pasa a Vulkan para presentarla, que es lo que necesita DLSS Frame Generation. Se "
-                "aplica al reiniciar el juego.");
+    help_marker(tr("Cómo llega la imagen a la pantalla. El juego dibuja siempre con OpenGL; con Vulkan, la "
+                   "imagen pasa a Vulkan para presentarla, que es lo que necesita DLSS Frame Generation. Se "
+                   "aplica al reiniciar el juego."));
     if (c.present_vulkan != vulkan) {
         if (c.present_vulkan && !st.reason.empty())   // it was tried at start and failed
-            ImGui::TextWrapped("Al empezar no se pudo usar Vulkan: %s.", st.reason.c_str());
-        ImGui::TextColored(warn, "Se aplica al reiniciar el juego.");
+            ImGui::TextWrapped(tr("Al empezar no se pudo usar Vulkan: %s."), st.reason.c_str());
+        ImGui::TextColored(warn, "%s", tr("Se aplica al reiniciar el juego."));
         ImGui::SameLine();
-        if (ImGui::SmallButton("Reiniciar ahora")) {
+        if (ImGui::SmallButton(tr("Reiniciar ahora"))) {
             config_save();
             frontend_restart();
         }
-        ImGui::TextDisabled("Lo que no hayas guardado dentro del juego se pierde al reiniciar.");
+        ImGui::TextDisabled("%s", tr("Lo que no hayas guardado dentro del juego se pierde al reiniciar."));
     }
 #else
-    ImGui::TextDisabled("DLSS Frame Generation y Reflex son de la versión de Windows.");
+    ImGui::TextDisabled("%s", tr("DLSS Frame Generation y Reflex son de la versión de Windows."));
 #endif
     ImGui::BeginDisabled(!vulkan || !st.fg_available);
     ImGui::Checkbox("DLSS Frame Generation (x2)", &c.dlss_fg);
     ImGui::EndDisabled();
-    help_marker("La tarjeta gráfica genera una imagen intermedia entre cada dos del juego: 120 imágenes por "
-                "segundo en lugar de 60, más fluidas en pantallas de 120 Hz o más. El juego sigue funcionando "
-                "a su velocidad. Necesita una NVIDIA GeForce RTX 40 o 50, la presentación con Vulkan y la "
-                "«Programación de GPU acelerada por hardware» de Windows. Con ella la sincronización vertical "
-                "la pone G-SYNC o el panel de control de NVIDIA, no el juego.");
+    help_marker(tr("La tarjeta gráfica genera una imagen intermedia entre cada dos del juego: 120 imágenes por "
+                   "segundo en lugar de 60, más fluidas en pantallas de 120 Hz o más. El juego sigue funcionando "
+                   "a su velocidad. Necesita una NVIDIA GeForce RTX 40 o 50, la presentación con Vulkan y la "
+                   "«Programación de GPU acelerada por hardware» de Windows. Con ella la sincronización vertical "
+                   "la pone G-SYNC o el panel de control de NVIDIA, no el juego."));
     if (!vulkan) {
-        ImGui::TextDisabled("Necesita la presentación con Vulkan.");
+        ImGui::TextDisabled("%s", tr("Necesita la presentación con Vulkan."));
     } else if (!st.fg_available) {
         ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("No disponible: %s", st.reason.c_str());
+        ImGui::TextDisabled(tr("No disponible: %s"), st.reason.c_str());
         ImGui::PopTextWrapPos();
     } else if (c.dlss_fg) {
         std::string why = frontend_frame_gen_blocker();
         ImGui::PushTextWrapPos(0);
-        if (why.empty()) ImGui::TextDisabled("Lista: genera imágenes durante el juego (en este menú está en pausa).");
+        if (why.empty()) ImGui::TextDisabled("%s", tr("Lista: genera imágenes durante el juego (en este menú está en pausa)."));
         else ImGui::TextDisabled("%s", why.c_str());
         ImGui::PopTextWrapPos();
     }
-    const char *reflex[] = {"Desactivado", "Activado", "Activado + Boost"};
+    const char *reflex[] = {tr("Desactivado"), tr("Activado"), tr("Activado + Boost")};
     bool fg_on = vulkan && st.fg_available && c.dlss_fg && frontend_frame_gen_blocker().empty();
     int shown = fg_on ? std::max(c.reflex, 1) : c.reflex;
     ImGui::BeginDisabled(!st.reflex);
-    if (combo("NVIDIA Reflex (baja latencia)", &shown, reflex, 3)) c.reflex = shown;
+    if (combo(tr("NVIDIA Reflex (baja latencia)"), &shown, reflex, 3)) c.reflex = shown;
     ImGui::EndDisabled();
-    help_marker("Reduce el retraso entre pulsar un botón y verlo en pantalla. Boost además mantiene la "
-                "tarjeta gráfica a más frecuencia. Con DLSS Frame Generation va siempre activado.");
+    help_marker(tr("Reduce el retraso entre pulsar un botón y verlo en pantalla. Boost además mantiene la "
+                   "tarjeta gráfica a más frecuencia. Con DLSS Frame Generation va siempre activado."));
     if (vulkan && !st.versions.empty()) ImGui::TextDisabled("%s", st.versions.c_str());
-    if (vulkan) ImGui::TextDisabled("Vulkan presenta (%s), pantalla a %.0f Hz", st.present_mode.c_str(), frontend_display_hz());
+    if (vulkan) ImGui::TextDisabled(tr("Vulkan presenta (%s), pantalla a %.0f Hz"), st.present_mode.c_str(), frontend_display_hz());
 }
 
 void page_graphics(Machine &m) {
     Config &c = g_cfg;
     bool changed = false;
 
-    ImGui::SeparatorText("Renderizado 3D");
-    const char *renderers[] = {"Software (CPU)", "OpenGL clásico", "Alta calidad (compute)"};
-    if (ImGui::BeginCombo("Renderizador", renderers[c.renderer])) {
+    ImGui::SeparatorText(tr("Renderizado 3D"));
+    const char *renderers[] = {tr("Software (CPU)"), tr("OpenGL clásico"), tr("Alta calidad (compute)")};
+    if (ImGui::BeginCombo(tr("Renderizador"), renderers[c.renderer])) {
         for (int i = 0; i < 3; i++) {
             bool ok = video_supports(i);
             ImGui::BeginDisabled(!ok);
@@ -290,24 +291,24 @@ void page_graphics(Machine &m) {
             }
             ImGui::EndDisabled();
             if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Necesita OpenGL 4.3 (la tarjeta gráfica ofrece %s)", video_gl_version().c_str());
+                ImGui::SetTooltip(tr("Necesita OpenGL 4.3 (la tarjeta gráfica ofrece %s)"), video_gl_version().c_str());
         }
         ImGui::EndCombo();
     }
-    help_marker("El de alta calidad usa la tarjeta gráfica (compute shaders) y es el que mejor se ve en alta "
-                "resolución. 'Software' imita la DS exactamente, pero solo a 256x192.");
+    help_marker(tr("El de alta calidad usa la tarjeta gráfica (compute shaders) y es el que mejor se ve en alta "
+                   "resolución. 'Software' imita la DS exactamente, pero solo a 256x192."));
 
     bool soft = video_active_renderer() == kRendererSoftware;
     bool compute = video_active_renderer() == kRendererCompute;
 
     ImGui::BeginDisabled(soft);
-    const char *scales[] = {"Automática (según la ventana)", "1x nativa (256x192)", "2x (512x384)", "3x (768x576)",
+    const char *scales[] = {tr("Automática (según la ventana)"), tr("1x nativa (256x192)"), "2x (512x384)", "3x (768x576)",
                             "4x (1024x768)", "5x (1280x960)", "6x (1536x1152)", "7x (1792x1344)", "8x (2048x1536)"};
     char preview[64];
     int now_scale = video_active_scale();
-    if (c.scale == 0 && !soft) snprintf(preview, sizeof preview, "Automática: ahora %dx (%dx%d)", now_scale, 256 * now_scale, 192 * now_scale);
+    if (c.scale == 0 && !soft) snprintf(preview, sizeof preview, tr("Automática: ahora %dx (%dx%d)"), now_scale, 256 * now_scale, 192 * now_scale);
     else snprintf(preview, sizeof preview, "%s", scales[c.scale]);
-    if (ImGui::BeginCombo("Resolución interna", preview)) {
+    if (ImGui::BeginCombo(tr("Resolución interna"), preview)) {
         for (int i = 0; i < 9; i++)
             if (ImGui::Selectable(scales[i], c.scale == i)) {
                 c.scale = i;
@@ -316,32 +317,32 @@ void page_graphics(Machine &m) {
         ImGui::EndCombo();
     }
     ImGui::EndDisabled();
-    help_marker("Resolución a la que se dibuja el 3D. Si es mayor que la ventana, la imagen se reduce "
-                "con supermuestreo (bordes sin dientes de sierra). En automática, si la tarjeta gráfica no "
-                "llega a 60 FPS, se baja sola un paso y se recuerda para esta tarjeta.");
+    help_marker(tr("Resolución a la que se dibuja el 3D. Si es mayor que la ventana, la imagen se reduce "
+                   "con supermuestreo (bordes sin dientes de sierra). En automática, si la tarjeta gráfica no "
+                   "llega a 60 FPS, se baja sola un paso y se recuerda para esta tarjeta."));
     if (!soft && c.scale == 0 && c.auto_limit < video_window_scale()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Limitada a %dx para mantener los 60 FPS (la ventana pide %dx).",
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), tr("Limitada a %dx para mantener los 60 FPS (la ventana pide %dx)."),
                            c.auto_limit, video_window_scale());
         ImGui::SameLine();
-        if (ImGui::SmallButton("Quitar límite")) {
+        if (ImGui::SmallButton(tr("Quitar límite"))) {
             frontend_reset_auto_limit();
             changed = true;
         }
     }
 
     if (compute) {
-        if (ImGui::Checkbox("Coordenadas de alta precisión", &c.hires_coords)) changed = true;
-        help_marker("Coloca los vértices con precisión de subpíxel: menos temblor en los polígonos.");
+        if (ImGui::Checkbox(tr("Coordenadas de alta precisión"), &c.hires_coords)) changed = true;
+        help_marker(tr("Coloca los vértices con precisión de subpíxel: menos temblor en los polígonos."));
     } else if (video_active_renderer() == kRendererOpenGL) {
-        if (ImGui::Checkbox("Polígonos mejorados", &c.better_polygons)) changed = true;
+        if (ImGui::Checkbox(tr("Polígonos mejorados"), &c.better_polygons)) changed = true;
     } else {
-        if (ImGui::Checkbox("Usar varios hilos de la CPU", &c.soft_threaded)) changed = true;
+        if (ImGui::Checkbox(tr("Usar varios hilos de la CPU"), &c.soft_threaded)) changed = true;
     }
 
-    ImGui::SeparatorText("Texturas");
+    ImGui::SeparatorText(tr("Texturas"));
     ImGui::BeginDisabled(!compute);
-    const char *tex[] = {"Desactivado", "", "xBRZ 2x", "xBRZ 3x", "xBRZ 4x", "xBRZ 5x", "xBRZ 6x"};
-    if (ImGui::BeginCombo("Escalado de texturas", tex[c.tex_scale == 1 ? 0 : c.tex_scale])) {
+    const char *tex[] = {tr("Desactivado"), "", "xBRZ 2x", "xBRZ 3x", "xBRZ 4x", "xBRZ 5x", "xBRZ 6x"};
+    if (ImGui::BeginCombo(tr("Escalado de texturas"), tex[c.tex_scale == 1 ? 0 : c.tex_scale])) {
         for (int i : {1, 2, 3, 4, 5, 6}) {
             if (ImGui::Selectable(tex[i == 1 ? 0 : i], c.tex_scale == i)) {
                 c.tex_scale = i;
@@ -350,87 +351,87 @@ void page_graphics(Machine &m) {
         }
         ImGui::EndCombo();
     }
-    help_marker("Redibuja cada textura del juego a mayor resolución con el algoritmo xBRZ: bordes "
-                "limpios en lugar de píxeles grandes.");
-    if (ImGui::Checkbox("Suavizado de texturas (filtro bilineal)", &c.tex_filter)) changed = true;
-    if (ImGui::Checkbox("Paquetes de texturas HD (carpeta 'texturas')", &c.tex_packs)) changed = true;
+    help_marker(tr("Redibuja cada textura del juego a mayor resolución con el algoritmo xBRZ: bordes "
+                   "limpios en lugar de píxeles grandes."));
+    if (ImGui::Checkbox(tr("Suavizado de texturas (filtro bilineal)"), &c.tex_filter)) changed = true;
+    if (ImGui::Checkbox(tr("Paquetes de texturas HD (carpeta 'texturas')"), &c.tex_packs)) changed = true;
     ImGui::SameLine();
-    if (ImGui::SmallButton("Recargar")) {
+    if (ImGui::SmallButton(tr("Recargar"))) {
         int n = texenhance_reload_packs();
-        osd_message("%d texturas de reemplazo encontradas", n);
+        osd_message(tr("%d texturas de reemplazo encontradas"), n);
     }
-    help_marker("Mods: cualquier PNG en 'texturas' cuyo nombre termine en el código de una textura del juego "
-                "la sustituye. Para obtener los códigos, activa el volcado de texturas.");
-    if (ImGui::Checkbox("Volcar las texturas del juego a 'texturas/volcado'", &c.tex_dump)) changed = true;
+    help_marker(tr("Mods: cualquier PNG en 'texturas' cuyo nombre termine en el código de una textura del juego "
+                   "la sustituye. Para obtener los códigos, activa el volcado de texturas."));
+    if (ImGui::Checkbox(tr("Volcar las texturas del juego a 'texturas/volcado'"), &c.tex_dump)) changed = true;
     ImGui::EndDisabled();
-    if (!compute) ImGui::TextDisabled("Las opciones de texturas necesitan el renderizador de alta calidad.");
+    if (!compute) ImGui::TextDisabled("%s", tr("Las opciones de texturas necesitan el renderizador de alta calidad."));
     TexStats ts = texenhance_stats();
     if (compute)
-        ImGui::TextDisabled("Texturas mejoradas: %llu  reemplazadas: %llu  volcadas: %llu  (%d en paquetes)",
+        ImGui::TextDisabled(tr("Texturas mejoradas: %llu  reemplazadas: %llu  volcadas: %llu  (%d en paquetes)"),
                             (unsigned long long)ts.enhanced, (unsigned long long)ts.replaced,
                             (unsigned long long)ts.dumped, ts.pack_files);
 
-    ImGui::SeparatorText("Gráficos 2D");
+    ImGui::SeparatorText(tr("Gráficos 2D"));
     ImGui::BeginDisabled(soft);
-    if (ImGui::Checkbox("Suavizar textos, menús e iconos (xBRZ)", &c.smooth_2d)) changed = true;
+    if (ImGui::Checkbox(tr("Suavizar textos, menús e iconos (xBRZ)"), &c.smooth_2d)) changed = true;
     ImGui::EndDisabled();
-    help_marker("Los diálogos, menús, iconos, el mapa y el marcador son gráficos 2D de la DS (256x192 "
-                "píxeles). Con esto se redibujan a la resolución interna con las reglas de xBRZ: letras y "
-                "bordes redondeados en lugar de cuadrados. El 3D no cambia.");
-    if (soft) ImGui::TextDisabled("Necesita uno de los renderizadores OpenGL.");
+    help_marker(tr("Los diálogos, menús, iconos, el mapa y el marcador son gráficos 2D de la DS (256x192 "
+                   "píxeles). Con esto se redibujan a la resolución interna con las reglas de xBRZ: letras y "
+                   "bordes redondeados en lugar de cuadrados. El 3D no cambia."));
+    if (soft) ImGui::TextDisabled("%s", tr("Necesita uno de los renderizadores OpenGL."));
 
-    ImGui::SeparatorText("Imagen");
-    const char *filters[] = {"Nítido (píxeles exactos)", "Suave (bilineal)", "Nítido sin dientes (sharp bilinear)"};
-    combo("Filtro de escalado", &c.filter, filters, 3);
-    if (ImGui::Checkbox("Sincronización vertical (VSync)", &c.vsync)) video_set_vsync(c.vsync);
-    help_marker("Evita el 'tearing'. Con monitores de 60 Hz el juego se sincroniza con la pantalla.");
-    ImGui::Checkbox("Mostrar FPS", &c.show_fps);
+    ImGui::SeparatorText(tr("Imagen"));
+    const char *filters[] = {tr("Nítido (píxeles exactos)"), tr("Suave (bilineal)"), tr("Nítido sin dientes (sharp bilinear)")};
+    combo(tr("Filtro de escalado"), &c.filter, filters, 3);
+    if (ImGui::Checkbox(tr("Sincronización vertical (VSync)"), &c.vsync)) video_set_vsync(c.vsync);
+    help_marker(tr("Evita el 'tearing'. Con monitores de 60 Hz el juego se sincroniza con la pantalla."));
+    ImGui::Checkbox(tr("Mostrar FPS"), &c.show_fps);
 
-    ImGui::SeparatorText("Fotogramas por segundo");
+    ImGui::SeparatorText(tr("Fotogramas por segundo"));
     static const int kFps[] = {30, 60, 120, 144, 165, 240, 0};
-    const char *fps_names[] = {"30", "60 (como la DS)", "120", "144", "165", "240", "Ilimitado (con VSync, los de la pantalla)"};
+    const char *fps_names[] = {"30", tr("60 (como la DS)"), "120", "144", "165", "240", tr("Ilimitado (con VSync, los de la pantalla)")};
     int fps_sel = -1;
     for (int i = 0; i < 7; i++)
         if (c.fps_limit == kFps[i]) fps_sel = i;
     char fps_preview[48];
     if (fps_sel >= 0) snprintf(fps_preview, sizeof fps_preview, "%s", fps_names[fps_sel]);
-    else snprintf(fps_preview, sizeof fps_preview, "Otro: %d", c.fps_limit);
-    if (ImGui::BeginCombo("Límite de FPS", fps_preview)) {
+    else snprintf(fps_preview, sizeof fps_preview, tr("Otro: %d"), c.fps_limit);
+    if (ImGui::BeginCombo(tr("Límite de FPS"), fps_preview)) {
         for (int i = 0; i < 7; i++)
             if (ImGui::Selectable(fps_names[i], fps_sel == i)) c.fps_limit = kFps[i];
-        if (ImGui::Selectable("Otro valor...", fps_sel < 0) && fps_sel >= 0) c.fps_limit = 200;
+        if (ImGui::Selectable(tr("Otro valor..."), fps_sel < 0) && fps_sel >= 0) c.fps_limit = 200;
         ImGui::EndCombo();
     }
-    help_marker("Cuántas imágenes por segundo se muestran. El juego sigue funcionando a la velocidad de la "
-                "DS (60 por segundo): por encima de 60, entre dos fotogramas del juego se dibujan imágenes "
-                "intermedias con el 3D a medio camino (movimiento 3D fluido, experimental); por debajo, se "
-                "muestran menos. Con VSync, como mucho la frecuencia de la pantalla.");
+    help_marker(tr("Cuántas imágenes por segundo se muestran. El juego sigue funcionando a la velocidad de la "
+                   "DS (60 por segundo): por encima de 60, entre dos fotogramas del juego se dibujan imágenes "
+                   "intermedias con el 3D a medio camino (movimiento 3D fluido, experimental); por debajo, se "
+                   "muestran menos. Con VSync, como mucho la frecuencia de la pantalla."));
     if (fps_sel < 0) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
         if (ImGui::InputInt("FPS##otro", &c.fps_limit, 1, 10)) c.fps_limit = std::clamp(c.fps_limit, 30, 1000);
     }
-    if (ImGui::Checkbox("Movimiento 3D fluido (experimental)", &c.smooth_3d)) interp_reset();
-    help_marker("La DS dibuja el 3D de este juego 30 veces por segundo. Con esto se calcula dónde está cada "
-                "polígono entre dos de esos dibujos, para mover el 3D a 60 FPS o más. Los textos, menús e "
-                "iconos (2D) siguen como en la DS. El 3D se ve 1/60 s más tarde, y por encima de 60 FPS toda "
-                "la imagen unos milisegundos más. En cortes de cámara y cambios de escena se ve tal cual. "
-                "Necesita el renderizador de alta calidad.\n\nEs experimental y viene desactivado: aún tiene "
-                "algunos fallos (algún objeto que se ve raro o se mueve mal un momento). Si ves alguno, "
-                "desmárcalo y el 3D se ve como en la DS.");
+    if (ImGui::Checkbox(tr("Movimiento 3D fluido (experimental)"), &c.smooth_3d)) interp_reset();
+    help_marker(tr("La DS dibuja el 3D de este juego 30 veces por segundo. Con esto se calcula dónde está cada "
+                   "polígono entre dos de esos dibujos, para mover el 3D a 60 FPS o más. Los textos, menús e "
+                   "iconos (2D) siguen como en la DS. El 3D se ve 1/60 s más tarde, y por encima de 60 FPS toda "
+                   "la imagen unos milisegundos más. En cortes de cámara y cambios de escena se ve tal cual. "
+                   "Necesita el renderizador de alta calidad.\n\nEs experimental y viene desactivado: aún tiene "
+                   "algunos fallos (algún objeto que se ve raro o se mueve mal un momento). Si ves alguno, "
+                   "desmárcalo y el 3D se ve como en la DS."));
     {
         bool over = c.fps_limit == 0 || c.fps_limit > 60;
         double hz = frontend_display_hz();
         const char *why = nullptr;
         char buf[160];
-        if (c.smooth_3d && !compute) why = "El movimiento 3D fluido necesita el renderizador de alta calidad.";
-        else if (over && !c.smooth_3d) why = "Sin el movimiento 3D fluido, como mucho 60 FPS.";
+        if (c.smooth_3d && !compute) why = tr("El movimiento 3D fluido necesita el renderizador de alta calidad.");
+        else if (over && !c.smooth_3d) why = tr("Sin el movimiento 3D fluido, como mucho 60 FPS.");
         else if (over && vkp_frame_gen_available() && c.dlss_fg && video_vulkan() && hz >= 99.0)
-            why = "Con DLSS Frame Generation, las imágenes de más las genera DLSS (60 + 60).";
+            why = tr("Con DLSS Frame Generation, las imágenes de más las genera DLSS (60 + 60).");
         else if (over && c.vsync && hz > 1.0 && (c.fps_limit == 0 || c.fps_limit > hz + 0.5)) {
-            snprintf(buf, sizeof buf, "Con VSync, como mucho %.0f FPS (la frecuencia de esta pantalla).", hz);
+            snprintf(buf, sizeof buf, tr("Con VSync, como mucho %.0f FPS (la frecuencia de esta pantalla)."), hz);
             why = buf;
         } else if (over && !interp_available(m))
-            why = "El movimiento 3D fluido se activa al terminar de preparar los shaders.";
+            why = tr("El movimiento 3D fluido se activa al terminar de preparar los shaders.");
         if (why) {
             ImGui::PushTextWrapPos(0);
             ImGui::TextDisabled("%s", why);
@@ -445,40 +446,40 @@ void page_graphics(Machine &m) {
 void page_screens(Machine &m) {
     Config &c = g_cfg;
     bool changed = false;
-    ImGui::SeparatorText("Disposición");
-    const char *layouts[] = {"Vertical (como la DS)", "Horizontal (lado a lado)",
-                             "Híbrida (grande + minimapa)", "Una sola pantalla"};
+    ImGui::SeparatorText(tr("Disposición"));
+    const char *layouts[] = {tr("Vertical (como la DS)"), tr("Horizontal (lado a lado)"),
+                             tr("Híbrida (grande + minimapa)"), tr("Una sola pantalla")};
     for (int i = 0; i < 4; i++)
         if (ImGui::RadioButton(layouts[i], &c.layout, i)) changed = true;
-    help_marker("La híbrida aprovecha los monitores panorámicos (16:9): la pantalla del juego en "
-                "grande y la otra (el mapa) pequeña a su lado.");
+    help_marker(tr("La híbrida aprovecha los monitores panorámicos (16:9): la pantalla del juego en "
+                   "grande y la otra (el mapa) pequeña a su lado."));
 
     if (c.layout == kLayoutHybrid) {
-        if (ImGui::SliderInt("Tamaño del minimapa", &c.hybrid_small, 20, 50, "%d %%")) changed = true;
-        help_marker("Ancho de la pantalla pequeña respecto de la grande. Con 33 % las dos llenan "
-                    "una pantalla 16:9.");
-        ImGui::Checkbox("Vertical cuando el juego usa las dos pantallas", &c.hybrid_auto_vertical);
-        help_marker("En las escenas con texto o imágenes en las dos pantallas, los menús y la "
-                    "pantalla de título, las muestra una encima de otra, como en la DS, y vuelve "
-                    "al minimapa al terminar.");
+        if (ImGui::SliderInt(tr("Tamaño del minimapa"), &c.hybrid_small, 20, 50, "%d %%")) changed = true;
+        help_marker(tr("Ancho de la pantalla pequeña respecto de la grande. Con 33 % las dos llenan "
+                       "una pantalla 16:9."));
+        ImGui::Checkbox(tr("Vertical cuando el juego usa las dos pantallas"), &c.hybrid_auto_vertical);
+        help_marker(tr("En las escenas con texto o imágenes en las dos pantallas, los menús y la "
+                       "pantalla de título, las muestra una encima de otra, como en la DS, y vuelve "
+                       "al minimapa al terminar."));
     }
     if (c.layout == kLayoutHybrid || c.layout == kLayoutSingle) {
-        const char *mains[] = {"Automática (el 3D, o el mapa al dibujar en él)", "Superior", "Inferior"};
-        if (combo("Pantalla principal", &c.main_screen, mains, 3)) changed = true;
+        const char *mains[] = {tr("Automática (el 3D, o el mapa al dibujar en él)"), tr("Superior"), tr("Inferior")};
+        if (combo(tr("Pantalla principal"), &c.main_screen, mains, 3)) changed = true;
     } else {
-        if (ImGui::Checkbox("Intercambiar pantallas", &c.swap)) changed = true;
+        if (ImGui::Checkbox(tr("Intercambiar pantallas"), &c.swap)) changed = true;
     }
-    ImGui::TextDisabled("Tecla para intercambiar: %s", key_name(c.key[kActSwap]).c_str());
+    ImGui::TextDisabled(tr("Tecla para intercambiar: %s"), key_name(c.key[kActSwap]).c_str());
 
-    if (ImGui::SliderInt("Separación entre pantallas", &c.gap, 0, 96, "%d px")) changed = true;
-    if (ImGui::Checkbox("Escalado entero (píxeles del mismo tamaño)", &c.integer_scale)) changed = true;
+    if (ImGui::SliderInt(tr("Separación entre pantallas"), &c.gap, 0, 96, "%d px")) changed = true;
+    if (ImGui::Checkbox(tr("Escalado entero (píxeles del mismo tamaño)"), &c.integer_scale)) changed = true;
 
-    ImGui::SeparatorText("Ventana");
+    ImGui::SeparatorText(tr("Ventana"));
     bool fs = c.fullscreen;
-    if (ImGui::Checkbox("Pantalla completa", &fs)) frontend_set_fullscreen(fs);
+    if (ImGui::Checkbox(tr("Pantalla completa"), &fs)) frontend_set_fullscreen(fs);
     ImGui::SameLine();
     ImGui::TextDisabled("(%s)", key_name(c.key[kActFullscreen]).c_str());
-    ImGui::Checkbox("Pausar cuando la ventana no está activa", &c.pause_unfocused);
+    ImGui::Checkbox(tr("Pausar cuando la ventana no está activa"), &c.pause_unfocused);
 
     // the automatic internal resolution depends on the size of the screens
     if (changed && c.scale == 0) video_apply(m);
@@ -487,7 +488,7 @@ void page_screens(Machine &m) {
 void binding_button(int action, bool key) {
     Config &c = g_cfg;
     bool capturing = g_capture == action && g_capture_key == key;
-    std::string label = capturing ? (key ? "Pulsa una tecla..." : "Pulsa un botón...")
+    std::string label = capturing ? (key ? tr("Pulsa una tecla...") : tr("Pulsa un botón..."))
                                   : (key ? key_name(c.key[action]) : pad_name(c.pad[action]));
     label += key ? "##k" : "##p";
     label += std::to_string(action);
@@ -506,16 +507,16 @@ void page_controls() {
     SDL_Gamepad *pad = frontend_gamepad();
     if (pad) {
         const char *n = SDL_GetGamepadName(pad);
-        ImGui::Text("Mando conectado: %s", n ? n : "sí");
+        ImGui::Text(tr("Mando conectado: %s"), n ? n : tr("sí"));
     } else {
-        ImGui::TextDisabled("Ningún mando conectado (se detecta al enchufarlo).");
+        ImGui::TextDisabled("%s", tr("Ningún mando conectado (se detecta al enchufarlo)."));
     }
 
-    ImGui::SeparatorText("Forma de jugar");
+    ImGui::SeparatorText(tr("Forma de jugar"));
     int style = c.control_style;
-    ImGui::RadioButton("Mando: sin pantalla táctil (experimental)", &style, kControlPad);
+    ImGui::RadioButton(tr("Mando: sin pantalla táctil (experimental)"), &style, kControlPad);
     ImGui::SameLine();
-    ImGui::RadioButton("Pantalla táctil (como en la DS)", &style, kControlTouch);
+    ImGui::RadioButton(tr("Pantalla táctil (como en la DS)"), &style, kControlTouch);
     if (style != c.control_style) {   // each way of playing has its own controls
         c.control_style = style;
         config_default_controls(c);
@@ -524,22 +525,22 @@ void page_controls() {
     bool pad_style = c.control_style == kControlPad;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (pad_style)
-        ImGui::TextWrapped("Los botones hacen lo que en la DS se hace con el lápiz: mover a Link, hablar, la "
-                           "espada, la voltereta, los objetos, el tren y las respuestas. Es experimental: la "
-                           "pestaña \"Cómo jugar\" lo explica todo.");
+        ImGui::TextWrapped("%s", tr("Los botones hacen lo que en la DS se hace con el lápiz: mover a Link, hablar, la "
+                                    "espada, la voltereta, los objetos, el tren y las respuestas. Es experimental: la "
+                                    "pestaña \"Cómo jugar\" lo explica todo."));
     else
-        ImGui::TextWrapped("Como en la DS: el ratón (clic izquierdo) o el puntero del mando (stick derecho y "
-                           "gatillo derecho) son el lápiz sobre la pantalla inferior.");
-    ImGui::TextWrapped("Clic en un control para cambiarlo, clic derecho para borrarlo, Esc para cancelar.");
+        ImGui::TextWrapped("%s", tr("Como en la DS: el ratón (clic izquierdo) o el puntero del mando (stick derecho y "
+                                    "gatillo derecho) son el lápiz sobre la pantalla inferior."));
+    ImGui::TextWrapped("%s", tr("Clic en un control para cambiarlo, clic derecho para borrarlo, Esc para cancelar."));
     ImGui::PopStyleColor();
 
     float below = ImGui::GetFrameHeightWithSpacing() * (pad_style ? 8.6f : 6.6f);
     if (ImGui::BeginTable("binds", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
                           ImVec2(0, std::fmax(ImGui::GetContentRegionAvail().y - below, ImGui::GetFontSize() * 8)))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Acción", ImGuiTableColumnFlags_WidthStretch, 1.3f);
-        ImGui::TableSetupColumn("Teclado", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Mando", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+        ImGui::TableSetupColumn(tr("Acción"), ImGuiTableColumnFlags_WidthStretch, 1.3f);
+        ImGui::TableSetupColumn(tr("Teclado"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn(tr("Mando"), ImGuiTableColumnFlags_WidthStretch, 1.2f);
         ImGui::TableHeadersRow();
         auto group = [](const char *name) {
             ImGui::TableNextRow();
@@ -561,61 +562,61 @@ void page_controls() {
             }
         };
         if (pad_style) {
-            group("Link a pie y el tren");
+            group(tr("Link a pie y el tren"));
             rows({kActTalk, kActSword, kActRoll, kActItem, kActMoveUp, kActMoveDown, kActMoveLeft, kActMoveRight,
                   kActWalk});
         }
-        group("Botones de la DS");
+        group(tr("Botones de la DS"));
         rows({kActA, kActB, kActX, kActY, kActL, kActR, kActStart, kActSelect, kActUp, kActDown, kActLeft, kActRight});
-        group("Otros");
+        group(tr("Otros"));
         rows({kActBlow, kActTouch, kActFast, kActSwap, kActShot, kActFullscreen});
         ImGui::EndTable();
     }
     if (pad_style) {
-        const char *sticks[] = {"Mover a Link (cruceta en los menús)", "Cruceta", "Nada"};
-        combo("Stick izquierdo", &c.left_stick, sticks, 3);
-        help_marker("'Mover a Link': poco inclinado camina, del todo corre. En el tren es la palanca: cada "
-                    "empujón arriba o abajo cambia una marcha (mantenido, sigue cambiando) e izquierda o derecha "
-                    "elige el desvío cuando aparece. En los menús y el mapa hace de cruceta.");
-        ImGui::Checkbox("Espada: atacar al enemigo más cercano", &c.sword_target);
-        help_marker("Con un enemigo cerca, el botón de la espada hace que Link salte hacia él y le ataque (como "
-                    "tocarlo en la DS); si no hay ninguno, da un tajo hacia donde mira. Mantenido y soltado: "
-                    "ataque circular; con el Esgrimidorium y manteniéndolo casi un segundo, el gran ataque "
-                    "circular.");
+        const char *sticks[] = {tr("Mover a Link (cruceta en los menús)"), tr("Cruceta"), tr("Nada")};
+        combo(tr("Stick izquierdo"), &c.left_stick, sticks, 3);
+        help_marker(tr("'Mover a Link': poco inclinado camina, del todo corre. En el tren es la palanca: cada "
+                       "empujón arriba o abajo cambia una marcha (mantenido, sigue cambiando) e izquierda o derecha "
+                       "elige el desvío cuando aparece. En los menús y el mapa hace de cruceta."));
+        ImGui::Checkbox(tr("Espada: atacar al enemigo más cercano"), &c.sword_target);
+        help_marker(tr("Con un enemigo cerca, el botón de la espada hace que Link salte hacia él y le ataque (como "
+                       "tocarlo en la DS); si no hay ninguno, da un tajo hacia donde mira. Mantenido y soltado: "
+                       "ataque circular; con el Esgrimidorium y manteniéndolo casi un segundo, el gran ataque "
+                       "circular."));
     } else {
         bool dpad = c.left_stick != kStickOff;
-        if (ImGui::Checkbox("El stick izquierdo hace de cruceta", &dpad)) c.left_stick = dpad ? kStickDpad : kStickOff;
+        if (ImGui::Checkbox(tr("El stick izquierdo hace de cruceta"), &dpad)) c.left_stick = dpad ? kStickDpad : kStickOff;
     }
-    ImGui::Checkbox("El stick derecho mueve un puntero en la pantalla inferior", &c.right_stick_cursor);
-    help_marker("El puntero toca la pantalla con 'Tocar con el puntero del mando' (gatillo derecho). Con los "
-                "controles de mando, conduciendo el tren el stick derecho mira alrededor; si hay un mensaje en "
-                "pantalla vuelve a mover el puntero, para poder elegir la respuesta.");
-    const char *touchpads[] = {"Desactivado", "Toca donde está el dedo", "El dedo mueve el puntero; pulsarlo toca"};
-    if (combo("Panel táctil", &c.touchpad, touchpads, 3)) frontend_apply_touchpad();
-    help_marker("El panel táctil de los mandos de PlayStation 5 y 4 hace de pantalla táctil de la DS: cada punto "
-                "del panel es un punto de la pantalla de abajo, y se ve dónde está el dedo. \"Toca donde está el "
-                "dedo\": apoyarlo es tocar, como con el lápiz. \"El dedo mueve el puntero\": apoyarlo solo mueve "
-                "el puntero, y al pulsar el panel (hundirlo hasta el clic) se toca; más preciso para botones "
-                "pequeños. Con Steam abierto, desactiva Steam Input para este juego o el panel no llega.");
+    ImGui::Checkbox(tr("El stick derecho mueve un puntero en la pantalla inferior"), &c.right_stick_cursor);
+    help_marker(tr("El puntero toca la pantalla con 'Tocar con el puntero del mando' (gatillo derecho). Con los "
+                   "controles de mando, conduciendo el tren el stick derecho mira alrededor; si hay un mensaje en "
+                   "pantalla vuelve a mover el puntero, para poder elegir la respuesta."));
+    const char *touchpads[] = {tr("Desactivado"), tr("Toca donde está el dedo"), tr("El dedo mueve el puntero; pulsarlo toca")};
+    if (combo(tr("Panel táctil"), &c.touchpad, touchpads, 3)) frontend_apply_touchpad();
+    help_marker(tr("El panel táctil de los mandos de PlayStation 5 y 4 hace de pantalla táctil de la DS: cada punto "
+                   "del panel es un punto de la pantalla de abajo, y se ve dónde está el dedo. \"Toca donde está el "
+                   "dedo\": apoyarlo es tocar, como con el lápiz. \"El dedo mueve el puntero\": apoyarlo solo mueve "
+                   "el puntero, y al pulsar el panel (hundirlo hasta el clic) se toca; más preciso para botones "
+                   "pequeños. Con Steam abierto, desactiva Steam Input para este juego o el panel no llega."));
     for (int i = 0; i < 2; i++) {   // per stick: sensitivity and dead zone, side by side
         ImGui::PushID(i);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(i == 0 ? "Stick izquierdo" : "Stick derecho");
+        ImGui::TextUnformatted(i == 0 ? tr("Stick izquierdo") : tr("Stick derecho"));
         ImGui::SameLine(ImGui::GetFontSize() * 7.5f);
         float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x - ImGui::GetFontSize() * 1.6f) * 0.5f;
         ImGui::SetNextItemWidth(w);
-        if (ImGui::SliderInt("##sens", &c.stick_sensitivity[i], 50, 200, "sensibilidad %d %%"))
+        if (ImGui::SliderInt("##sens", &c.stick_sensitivity[i], 50, 200, tr("sensibilidad %d %%")))
             c.stick_sensitivity[i] = (c.stick_sensitivity[i] + 2) / 5 * 5;
         ImGui::SameLine();
         ImGui::SetNextItemWidth(w);
-        ImGui::SliderInt("##dead", &c.stick_deadzone[i], 0, 50, "zona muerta %d %%");
+        ImGui::SliderInt("##dead", &c.stick_deadzone[i], 0, 50, tr("zona muerta %d %%"));
         if (i == 0)
-            help_marker("Sensibilidad: con más, el stick izquierdo hace correr a Link inclinándolo menos y el "
-                        "derecho mueve el puntero más deprisa. Zona muerta: cuánto se puede mover el stick sin "
-                        "que haga nada; súbela si Link o el puntero se mueven solos.");
+            help_marker(tr("Sensibilidad: con más, el stick izquierdo hace correr a Link inclinándolo menos y el "
+                           "derecho mueve el puntero más deprisa. Zona muerta: cuánto se puede mover el stick sin "
+                           "que haga nada; súbela si Link o el puntero se mueven solos."));
         ImGui::PopID();
     }
-    if (ImGui::Button("Restaurar controles por defecto")) {
+    if (ImGui::Button(tr("Restaurar controles por defecto"))) {
         config_default_controls(c);
         g_capture = -1;
     }
@@ -625,20 +626,20 @@ void page_controls() {
 void page_howto() {
     Config &c = g_cfg;
     const ImVec4 warn(1.0f, 0.8f, 0.4f, 1.0f);
-    ImGui::SeparatorText("Jugar con mando (experimental)");
-    ImGui::TextWrapped("Spirit Tracks se hizo para jugar con el lápiz de la DS. Con la forma de jugar \"Mando: sin "
-                       "pantalla táctil\", los botones hacen esos toques por ti: Link se mueve con el stick, y hablar, "
-                       "la espada, los objetos, el tren y las preguntas tienen su botón.");
-    ImGui::TextColored(warn, "Es una función experimental.");
-    ImGui::TextWrapped("Puede que algo no responda como esperas. Siempre puedes tocar la pantalla de abajo "
-                       "como en la DS: con el ratón, con el puntero del stick derecho (%s toca) o con el panel "
-                       "táctil de un mando de PlayStation.",
+    ImGui::SeparatorText(tr("Jugar con mando (experimental)"));
+    ImGui::TextWrapped("%s", tr("Spirit Tracks se hizo para jugar con el lápiz de la DS. Con la forma de jugar \"Mando: sin "
+                                "pantalla táctil\", los botones hacen esos toques por ti: Link se mueve con el stick, y hablar, "
+                                "la espada, los objetos, el tren y las preguntas tienen su botón."));
+    ImGui::TextColored(warn, "%s", tr("Es una función experimental."));
+    ImGui::TextWrapped(tr("Puede que algo no responda como esperas. Siempre puedes tocar la pantalla de abajo "
+                          "como en la DS: con el ratón, con el puntero del stick derecho (%s toca) o con el panel "
+                          "táctil de un mando de PlayStation."),
                        bound(kActTouch).c_str());
     if (c.control_style != kControlPad) {
         ImGui::Spacing();
-        ImGui::TextColored(warn, "Ahora está elegida la forma \"Pantalla táctil (como en la DS)\".");
+        ImGui::TextColored(warn, "%s", tr("Ahora está elegida la forma \"Pantalla táctil (como en la DS)\"."));
         ImGui::SameLine();
-        if (ImGui::SmallButton("Jugar con mando")) {
+        if (ImGui::SmallButton(tr("Jugar con mando"))) {
             c.control_style = kControlPad;
             config_default_controls(c);
         }
@@ -661,82 +662,84 @@ void page_howto() {
                       item = bound(kActItem);
     ImGui::Spacing();
     if (ImGui::BeginTable("howto", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Qué", ImGuiTableColumnFlags_WidthStretch, 0.9f);
-        ImGui::TableSetupColumn("Cómo", ImGuiTableColumnFlags_WidthStretch, 2.6f);
+        ImGui::TableSetupColumn(tr("Qué"), ImGuiTableColumnFlags_WidthStretch, 0.9f);
+        ImGui::TableSetupColumn(tr("Cómo"), ImGuiTableColumnFlags_WidthStretch, 2.6f);
         ImGui::TableHeadersRow();
-        section("A pie");
-        row("Moverse", "Stick izquierdo: poco inclinado, Link camina; del todo, corre.");
-        row("Hablar, mirar, coger, lanzar", talk + ": con la persona más cercana hacia la que mira Link, o con "
-            "lo que tiene delante. También pasa los mensajes.");
-        row("Espada", sword + ": salta hacia el enemigo más cercano y le ataca; sin ninguno, un tajo. "
-            "Mantenido y soltado, ataque circular (con el Esgrimidorium, casi un segundo: el gran ataque "
-            "circular).");
-        row("Voltereta", roll + ", hacia donde va Link.");
-        section("Objetos");
-        row("Apuntar y usar", "Mantén " + item + ": Link saca el objeto y sale un punto de mira. Apunta con el "
-            "stick izquierdo (si no lo mueves, apunta al enemigo más cercano) y suelta el botón para usarlo.");
-        row("Arco, bombas", "La flecha va, o la bomba cae, donde está el punto de mira.");
-        row("Látigo", "Se lanza en línea recta hacia el punto de mira.");
-        row("Bumerán, báculo", "Siguen el camino que haga el punto de mira mientras mantienes el botón: "
-            "mueve el stick en curva para que el bumerán dé la vuelta.");
-        row("Vórtice del viento", "Mientras mantienes el botón, Link mira hacia el punto de mira; al soltarlo, sopla "
-            "solo (también puedes soplar tú con " + bound(kActBlow) + ").");
-        row("Sin guardarlo", sword + " con el objeto fuera lo usa y sigue apuntando; " + roll +
-            " lo guarda sin usarlo.");
-        section("Preguntas");
-        row("Elegir la respuesta", "Cruceta (o stick) arriba y abajo: una flecha señala la respuesta. " + talk +
-            " la elige.");
-        section("El tren");
-        row("Palanca y desvíos", "Stick izquierdo arriba y abajo cambia de marcha (mantenido, sigue cambiando); "
-            "a la izquierda o a la derecha elige el desvío cuando aparece su palanca.");
-        row("Silbato, cañón", roll + " hace sonar el silbato mientras lo mantienes; " + sword +
-            " dispara el cañón al enemigo más cercano.");
-        row("Mirar alrededor", "Stick derecho. " + talk + " pasa los mensajes.");
-        section("Menús y lo demás");
-        row("Barra de menú, mapa", bound(kActY) + " abre la barra de menú y " + bound(kActB) + " el mapa. En "
-            "los menús, los botones son los de la DS.");
-        row("Tocar la pantalla", "Para dibujar la ruta en el mapa, la flauta, el inventario o guiar a Zelda: "
-            "el stick derecho mueve un puntero y " + bound(kActTouch) + " toca (mantenlo para arrastrar). "
-            "El ratón y el panel táctil también sirven.");
-        row("Soplar", bound(kActBlow) + " (la flauta, el Vórtice del viento), o el micrófono del PC (F1 > Sonido).");
+        section(tr("A pie"));
+        const char *t = talk.c_str(), *sw = sword.c_str(), *ro = roll.c_str(), *it = item.c_str();
+        const std::string blow = bound(kActBlow), touch = bound(kActTouch);
+        row(tr("Moverse"), tr("Stick izquierdo: poco inclinado, Link camina; del todo, corre."));
+        row(tr("Hablar, mirar, coger, lanzar"), trf("%s: con la persona más cercana hacia la que mira Link, o con lo "
+                                                    "que tiene delante. También pasa los mensajes.", t));
+        row(tr("Espada"), trf("%s: salta hacia el enemigo más cercano y le ataca; sin ninguno, un tajo. Mantenido y "
+                              "soltado, ataque circular (con el Esgrimidorium, casi un segundo: el gran ataque "
+                              "circular).", sw));
+        row(tr("Voltereta"), trf("%s, hacia donde va Link.", ro));
+        section(tr("Objetos"));
+        row(tr("Apuntar y usar"), trf("Mantén %s: Link saca el objeto y sale un punto de mira. Apunta con el stick "
+                                      "izquierdo (si no lo mueves, apunta al enemigo más cercano) y suelta el botón "
+                                      "para usarlo.", it));
+        row(tr("Arco, bombas"), tr("La flecha va, o la bomba cae, donde está el punto de mira."));
+        row(tr("Látigo"), tr("Se lanza en línea recta hacia el punto de mira."));
+        row(tr("Bumerán, báculo"), tr("Siguen el camino que haga el punto de mira mientras mantienes el botón: "
+                                      "mueve el stick en curva para que el bumerán dé la vuelta."));
+        row(tr("Vórtice del viento"), trf("Mientras mantienes el botón, Link mira hacia el punto de mira; al soltarlo, "
+                                          "sopla solo (también puedes soplar tú con %s).", blow.c_str()));
+        row(tr("Sin guardarlo"), trf("%s con el objeto fuera lo usa y sigue apuntando; %s lo guarda sin usarlo.", sw, ro));
+        section(tr("Preguntas"));
+        row(tr("Elegir la respuesta"), trf("Cruceta (o stick) arriba y abajo: una flecha señala la respuesta. %s la "
+                                           "elige.", t));
+        section(tr("El tren"));
+        row(tr("Palanca y desvíos"), tr("Stick izquierdo arriba y abajo cambia de marcha (mantenido, sigue cambiando); "
+                                        "a la izquierda o a la derecha elige el desvío cuando aparece su palanca."));
+        row(tr("Silbato, cañón"), trf("%s hace sonar el silbato mientras lo mantienes; %s dispara el cañón al enemigo "
+                                      "más cercano.", ro, sw));
+        row(tr("Mirar alrededor"), trf("Stick derecho. %s pasa los mensajes.", t));
+        section(tr("Menús y lo demás"));
+        row(tr("Barra de menú, mapa"), trf("%s abre la barra de menú y %s el mapa. En los menús, los botones son los "
+                                           "de la DS.", bound(kActY).c_str(), bound(kActB).c_str()));
+        row(tr("Tocar la pantalla"), trf("Para dibujar la ruta en el mapa, la flauta, el inventario o guiar a Zelda: "
+                                         "el stick derecho mueve un puntero y %s toca (mantenlo para arrastrar). El "
+                                         "ratón y el panel táctil también sirven.", touch.c_str()));
+        row(tr("Soplar"), trf("%s (la flauta, el Vórtice del viento), o el micrófono del PC (F1 > Sonido).", blow.c_str()));
         ImGui::EndTable();
     }
 
-    ImGui::SeparatorText("Panel táctil (DualSense / DualShock 4)");
+    ImGui::SeparatorText(tr("Panel táctil (DualSense / DualShock 4)"));
     SDL_Gamepad *pad = frontend_gamepad();
     int touchpads = pad ? SDL_GetNumGamepadTouchpads(pad) : 0;
     if (touchpads > 0) {
-        ImGui::TextWrapped("Este mando tiene panel táctil: es la pantalla de abajo de la DS, cada punto del panel "
-                           "un punto de la pantalla.");
+        ImGui::TextWrapped("%s", tr("Este mando tiene panel táctil: es la pantalla de abajo de la DS, cada punto del panel "
+                                    "un punto de la pantalla."));
     } else if (pad) {
-        ImGui::TextDisabled("Este mando no tiene panel táctil (o no llega: con Steam, desactiva Steam Input).");
+        ImGui::TextDisabled("%s", tr("Este mando no tiene panel táctil (o no llega: con Steam, desactiva Steam Input)."));
     } else {
-        ImGui::TextDisabled("Ningún mando conectado.");
+        ImGui::TextDisabled("%s", tr("Ningún mando conectado."));
     }
-    const char *touchpad_modes[] = {"Desactivado", "Toca donde está el dedo", "El dedo mueve el puntero; pulsarlo toca"};
-    if (combo("Panel táctil", &c.touchpad, touchpad_modes, 3)) frontend_apply_touchpad();
-    ImGui::TextWrapped("%s", c.touchpad == kTouchpadDirect ? "Apoyar el dedo es tocar, como con el lápiz: para dibujar "
-                             "la ruta, arrastra el dedo por el panel."
-                           : c.touchpad == kTouchpadClick ? "El dedo mueve el puntero y pulsar el panel (hasta el "
-                             "clic) toca: mantenlo pulsado para arrastrar."
-                           : "El panel no hace nada.");
+    const char *touchpad_modes[] = {tr("Desactivado"), tr("Toca donde está el dedo"), tr("El dedo mueve el puntero; pulsarlo toca")};
+    if (combo(tr("Panel táctil"), &c.touchpad, touchpad_modes, 3)) frontend_apply_touchpad();
+    ImGui::TextWrapped("%s", c.touchpad == kTouchpadDirect ? tr("Apoyar el dedo es tocar, como con el lápiz: para dibujar "
+                                                                "la ruta, arrastra el dedo por el panel.")
+                           : c.touchpad == kTouchpadClick ? tr("El dedo mueve el puntero y pulsar el panel (hasta el "
+                                                               "clic) toca: mantenlo pulsado para arrastrar.")
+                           : tr("El panel no hace nada."));
 }
 
 void page_game() {
     Config &c = g_cfg;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Cambios sobre el juego original. Con todo en su valor por defecto, el juego es como en la DS.");
+    ImGui::TextWrapped("%s", tr("Cambios sobre el juego original. Con todo en su valor por defecto, el juego es como en la DS."));
     ImGui::PopStyleColor();
 
     ImGui::SeparatorText("Link");
-    if (ImGui::SliderInt("Velocidad de Link", &c.link_speed, 100, 200, "%d %%"))
+    if (ImGui::SliderInt(tr("Velocidad de Link"), &c.link_speed, 100, 200, "%d %%"))
         c.link_speed = (c.link_speed + 2) / 5 * 5;
-    help_marker("Lo rápido que va Link cuando lo mueves tú, al correr y al caminar. 100 % es la velocidad "
-                "original; las escenas en las que el juego lo mueve solo, la voltereta y el tren no cambian. "
-                "Ctrl + clic para escribir el número.");
+    help_marker(tr("Lo rápido que va Link cuando lo mueves tú, al correr y al caminar. 100 % es la velocidad "
+                   "original; las escenas en las que el juego lo mueve solo, la voltereta y el tren no cambian. "
+                   "Ctrl + clic para escribir el número."));
     if (c.link_speed != 100) {
         ImGui::SameLine();
-        if (ImGui::SmallButton("Original")) c.link_speed = 100;
+        if (ImGui::SmallButton(tr("Original"))) c.link_speed = 100;
     }
 }
 
@@ -747,80 +750,80 @@ void page_cheats() {
     CheatState s;
     bool ok = cheats_read(s);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Cambian la partida en curso al momento. Se quedan para siempre cuando guardas dentro del "
-                       "juego (Menú > Guardar); si no guardas, al cargar la partida todo sigue como estaba.");
+    ImGui::TextWrapped("%s", tr("Cambian la partida en curso al momento. Se quedan para siempre cuando guardas dentro del "
+                                "juego (Menú > Guardar); si no guardas, al cargar la partida todo sigue como estaba."));
     ImGui::PopStyleColor();
-    if (!ok) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Carga tu partida: los trucos son para la aventura.");
+    if (!ok) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", tr("Carga tu partida: los trucos son para la aventura."));
 
     ImGui::BeginDisabled(!ok);
-    ImGui::SeparatorText("Vida y rupias");
+    ImGui::SeparatorText(tr("Vida y rupias"));
     int hearts = s.health_max / 4;
-    if (ImGui::SliderInt("Corazones", &hearts, 3, 16)) cheats_set_hearts(hearts);
+    if (ImGui::SliderInt(tr("Corazones"), &hearts, 3, 16)) cheats_set_hearts(hearts);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Rellenar")) cheats_refill_health();
-    help_marker("Contenedores de corazón (el juego llega hasta 16). Al cambiarlos se rellena la vida.");
+    if (ImGui::SmallButton(tr("Rellenar"))) cheats_refill_health();
+    help_marker(tr("Contenedores de corazón (el juego llega hasta 16). Al cambiarlos se rellena la vida."));
     int rupees = s.rupees;
-    if (ImGui::InputInt("Rupias", &rupees, 10, 100)) cheats_set_rupees(rupees);
+    if (ImGui::InputInt(tr("Rupias"), &rupees, 10, 100)) cheats_set_rupees(rupees);
     ImGui::SameLine();
     if (ImGui::SmallButton("9999")) cheats_set_rupees(9999);
     ImGui::EndDisabled();
-    ImGui::Checkbox("Vida infinita", &c.cheat_health);
-    help_marker("Los corazones se rellenan en cuanto pierdes alguno. Se puede caer igual en un precipicio o "
-                "al agua (vuelves al borde, como siempre).");
+    ImGui::Checkbox(tr("Vida infinita"), &c.cheat_health);
+    help_marker(tr("Los corazones se rellenan en cuanto pierdes alguno. Se puede caer igual en un precipicio o "
+                   "al agua (vuelves al borde, como siempre)."));
     ImGui::SameLine(0, ImGui::GetFontSize() * 2);
-    ImGui::Checkbox("Flechas y bombas infinitas", &c.cheat_ammo);
+    ImGui::Checkbox(tr("Flechas y bombas infinitas"), &c.cheat_ammo);
 
     ImGui::BeginDisabled(!ok);
-    ImGui::SeparatorText("Objetos");
+    ImGui::SeparatorText(tr("Objetos"));
     if (ImGui::BeginTable("items", 2)) {
         for (int i = 0; i < kCheatItemCount; i++) {
             const CheatItemInfo &it = kCheatItems[i];
             ImGui::TableNextColumn();
             bool have = (s.flags[it.id >> 5] >> (it.id & 31)) & 1;
             ImGui::PushID(it.id);
-            if (ImGui::Checkbox(it.name, &have)) cheats_set_item(it.id, have);
+            if (ImGui::Checkbox(tr(it.name), &have)) cheats_set_item(it.id, have);
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Los objetos nuevos se eligen en el menú de objetos del juego. Darte uno antes de tiempo "
-                       "no adelanta la historia: solo te deja usarlo.");
+    ImGui::TextWrapped("%s", tr("Los objetos nuevos se eligen en el menú de objetos del juego. Darte uno antes de tiempo "
+                                "no adelanta la historia: solo te deja usarlo."));
     ImGui::PopStyleColor();
 
-    ImGui::SeparatorText("Munición y pociones");
+    ImGui::SeparatorText(tr("Munición y pociones"));
     bool bow = s.flags[0] & (1u << kItemBow), bombs = s.flags[0] & (1u << kItemBombs);
-    const char *quivers[] = {"Carcaj pequeño (20 flechas)", "Carcaj mediano (30)", "Carcaj grande (50)"};
-    const char *bags[] = {"Bolsa pequeña (10 bombas)", "Bolsa mediana (20)", "Bolsa grande (30)"};
+    const char *quivers[] = {tr("Carcaj pequeño (20 flechas)"), tr("Carcaj mediano (30)"), tr("Carcaj grande (50)")};
+    const char *bags[] = {tr("Bolsa pequeña (10 bombas)"), tr("Bolsa mediana (20)"), tr("Bolsa grande (30)")};
     ImGui::BeginDisabled(!bow);
     int quiver = s.quiver;
-    if (combo("Flechas", &quiver, quivers, 3)) cheats_set_quiver(quiver);
+    if (combo(tr("Flechas"), &quiver, quivers, 3)) cheats_set_quiver(quiver);
     ImGui::SameLine();
     ImGui::TextDisabled("%d", s.arrows);
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!bombs);
     int bag = s.bomb_bag;
-    if (combo("Bombas", &bag, bags, 3)) cheats_set_bomb_bag(bag);
+    if (combo(tr("Bombas"), &bag, bags, 3)) cheats_set_bomb_bag(bag);
     ImGui::SameLine();
     ImGui::TextDisabled("%d", s.bombs);
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!bow && !bombs);
-    if (ImGui::SmallButton("Llenar flechas y bombas")) cheats_refill_ammo();
+    if (ImGui::SmallButton(tr("Llenar flechas y bombas"))) cheats_refill_ammo();
     ImGui::EndDisabled();
-    const char *potions[] = {"Vacío", "Poción roja", "Poción púrpura", "Poción amarilla"};
+    const char *potions[] = {tr("Vacío"), tr("Poción roja"), tr("Poción púrpura"), tr("Poción amarilla")};
     for (int i = 0; i < 2; i++) {
         int kind = std::clamp(s.potions[i], 0, 3);
         ImGui::PushID(100 + i);
-        if (combo(i == 0 ? "Frasco 1" : "Frasco 2", &kind, potions, 4)) cheats_set_potion(i, kind);
+        if (combo(i == 0 ? tr("Frasco 1") : tr("Frasco 2"), &kind, potions, 4)) cheats_set_potion(i, kind);
         ImGui::PopID();
     }
 
-    ImGui::SeparatorText("Otros");
+    ImGui::SeparatorText(tr("Otros"));
     int tears = s.tears, keys = s.keys;
-    if (ImGui::SliderInt("Lágrimas de la luz", &tears, 0, 3)) cheats_set_tears(tears);
-    help_marker("Las de la Torre de los Dioses: con tres, la espada puede con los espectros.");
-    if (ImGui::SliderInt("Llaves pequeñas", &keys, 0, 8)) cheats_set_keys(keys);
-    help_marker("Las de la mazmorra en la que estás.");
+    if (ImGui::SliderInt(tr("Lágrimas de la luz"), &tears, 0, 3)) cheats_set_tears(tears);
+    help_marker(tr("Las de la Torre de los Dioses: con tres, la espada puede con los espectros."));
+    if (ImGui::SliderInt(tr("Llaves pequeñas"), &keys, 0, 8)) cheats_set_keys(keys);
+    help_marker(tr("Las de la mazmorra en la que estás."));
     ImGui::EndDisabled();
 }
 
@@ -837,59 +840,59 @@ bool input_text(const char *label, std::string &value, const char *hint = nullpt
 void page_lan() {
     Config &c = g_cfg;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Para jugar cada uno en su PC y avanzar juntos: lo que consigue uno le llega también al "
-                       "otro. Los dos PC en la misma red (el mismo router o wifi), con esto activado y el mismo "
-                       "nombre de grupo. Cada uno juega con su propio archivo de guardado.");
+    ImGui::TextWrapped("%s", tr("Para jugar cada uno en su PC y avanzar juntos: lo que consigue uno le llega también al "
+                                "otro. Los dos PC en la misma red (el mismo router o wifi), con esto activado y el mismo "
+                                "nombre de grupo. Cada uno juega con su propio archivo de guardado."));
     ImGui::PopStyleColor();
-    ImGui::Checkbox("Compartir el progreso con otras partidas de la red local", &c.lan_sync);
-    help_marker("Se comparten los objetos, el tamaño del carcaj y de la bolsa de bombas y los contenedores de "
-                "corazón; y, si lo dejas marcado abajo, el avance de la historia. Lo que tiene el otro y tú no, "
-                "te llega al momento (y al revés). Nada se quita, salvo un objeto que el otro pierde mientras "
-                "juega (al cambiarlo por uno mejor, o con los trucos).");
+    ImGui::Checkbox(tr("Compartir el progreso con otras partidas de la red local"), &c.lan_sync);
+    help_marker(tr("Se comparten los objetos, el tamaño del carcaj y de la bolsa de bombas y los contenedores de "
+                   "corazón; y, si lo dejas marcado abajo, el avance de la historia. Lo que tiene el otro y tú no, "
+                   "te llega al momento (y al revés). Nada se quita, salvo un objeto que el otro pierde mientras "
+                   "juega (al cambiarlo por uno mejor, o con los trucos)."));
     ImGui::BeginDisabled(!c.lan_sync);
-    input_text("Nombre del grupo", c.lan_group, "zelda");
-    help_marker("El mismo en los dos PC. Sirve para no mezclarse con otras partidas de la misma red.");
-    input_text("Tu nombre", c.lan_name, "el nombre del PC");
-    ImGui::Checkbox("Compartir también el avance de la historia", &c.lan_story);
-    help_marker("Las marcas con las que el juego recuerda lo que ya ha pasado: escenas vistas, gente conocida, "
-                "vías recuperadas... Si vais por partes distintas de la historia, el que va por detrás se "
-                "encontrará cosas ya hechas, y alguna escena puede saltarse. Haz antes una copia de tu archivo "
-                "de guardado (.sav).");
-    ImGui::Checkbox("Compartir también cofres, puertas e interruptores", &c.lan_world);
-    help_marker("Lo que el juego recuerda de cada mazmorra, pueblo o zona: cofres abiertos, puertas abiertas con "
-                "llave, interruptores que se quedan pulsados, muros rotos... Lo que hace uno queda hecho para los "
-                "dos (un cofre que abre el otro ya lo encuentras abierto). Y si estáis en la misma zona a la vez, "
-                "lo que activa uno se activa también en el mundo del otro: un interruptor, una antorcha, una sala "
-                "sin enemigos... Las llaves pequeñas no se comparten: la puerta la abre el que tiene la llave.");
-    ImGui::Checkbox("Ver al otro jugador en tu mundo", &c.coop);
-    help_marker("Cuando los dos estáis en el mismo sitio (la misma zona y la misma sala), ves al Link del otro "
-                "donde está, moviéndose como se mueve él, con su espada y sus objetos. Cada uno sigue en su propio "
-                "mundo: los enemigos, lo que hay en el suelo y lo que se mueve en la sala son de cada uno; lo que "
-                "el otro consigue te llega como se explica arriba. A pie, no en el tren.");
+    input_text(tr("Nombre del grupo"), c.lan_group, "zelda");
+    help_marker(tr("El mismo en los dos PC. Sirve para no mezclarse con otras partidas de la misma red."));
+    input_text(tr("Tu nombre"), c.lan_name, tr("el nombre del PC"));
+    ImGui::Checkbox(tr("Compartir también el avance de la historia"), &c.lan_story);
+    help_marker(tr("Las marcas con las que el juego recuerda lo que ya ha pasado: escenas vistas, gente conocida, "
+                   "vías recuperadas... Si vais por partes distintas de la historia, el que va por detrás se "
+                   "encontrará cosas ya hechas, y alguna escena puede saltarse. Haz antes una copia de tu archivo "
+                   "de guardado (.sav)."));
+    ImGui::Checkbox(tr("Compartir también cofres, puertas e interruptores"), &c.lan_world);
+    help_marker(tr("Lo que el juego recuerda de cada mazmorra, pueblo o zona: cofres abiertos, puertas abiertas con "
+                   "llave, interruptores que se quedan pulsados, muros rotos... Lo que hace uno queda hecho para los "
+                   "dos (un cofre que abre el otro ya lo encuentras abierto). Y si estáis en la misma zona a la vez, "
+                   "lo que activa uno se activa también en el mundo del otro: un interruptor, una antorcha, una sala "
+                   "sin enemigos... Las llaves pequeñas no se comparten: la puerta la abre el que tiene la llave."));
+    ImGui::Checkbox(tr("Ver al otro jugador en tu mundo"), &c.coop);
+    help_marker(tr("Cuando los dos estáis en el mismo sitio (la misma zona y la misma sala), ves al Link del otro "
+                   "donde está, moviéndose como se mueve él, con su espada y sus objetos. Cada uno sigue en su propio "
+                   "mundo: los enemigos, lo que hay en el suelo y lo que se mueve en la sala son de cada uno; lo que "
+                   "el otro consigue te llega como se explica arriba. A pie, no en el tren."));
     ImGui::BeginDisabled(!c.coop);
-    const char *looks[] = {"Como es", "Más oscuro", "Medio transparente"};
-    combo("Aspecto del otro Link", &c.coop_look, looks, 3);
-    help_marker("Para distinguirlo del tuyo: los dos Links son iguales.");
+    const char *looks[] = {tr("Como es"), tr("Más oscuro"), tr("Medio transparente")};
+    combo(tr("Aspecto del otro Link"), &c.coop_look, looks, 3);
+    help_marker(tr("Para distinguirlo del tuyo: los dos Links son iguales."));
     ImGui::EndDisabled();
-    input_text("IP del otro PC (opcional)", c.lan_peer, "por ejemplo 192.168.1.20");
-    help_marker("Solo si no os encontráis solos: algunas redes no dejan pasar los avisos que se envían a "
-                "todos. La IP del otro PC la da 'ipconfig' en su Símbolo del sistema (Dirección IPv4).");
+    input_text(tr("IP del otro PC (opcional)"), c.lan_peer, tr("por ejemplo 192.168.1.20"));
+    help_marker(tr("Solo si no os encontráis solos: algunas redes no dejan pasar los avisos que se envían a "
+                   "todos. La IP del otro PC la da 'ipconfig' en su Símbolo del sistema (Dirección IPv4)."));
     ImGui::EndDisabled();
 
     NetsyncStatus st;
     netsync_status(st);
-    ImGui::SeparatorText("Estado");
+    ImGui::SeparatorText(tr("Estado"));
     if (!st.on) {
-        ImGui::TextDisabled("Desactivado.");
+        ImGui::TextDisabled("%s", tr("Desactivado."));
     } else {
         if (!st.error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "%s", st.error.c_str());
-        ImGui::Text("Esta partida: %s", st.in_game ? "en la aventura" : "sin cargar (lo compartido llega al cargarla)");
+        ImGui::Text(tr("Esta partida: %s"), st.in_game ? tr("en la aventura") : tr("sin cargar (lo compartido llega al cargarla)"));
         if (st.peers.empty()) {
-            ImGui::TextDisabled("Buscando otras partidas...");
+            ImGui::TextDisabled("%s", tr("Buscando otras partidas..."));
         } else if (ImGui::BeginTable("peers", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-            ImGui::TableSetupColumn("Partida");
+            ImGui::TableSetupColumn(tr("Partida"));
             ImGui::TableSetupColumn("IP");
-            ImGui::TableSetupColumn("Estado");
+            ImGui::TableSetupColumn(tr("Estado"));
             ImGui::TableHeadersRow();
             for (const NetsyncStatus::Peer &p : st.peers) {
                 ImGui::TableNextRow();
@@ -898,8 +901,8 @@ void page_lan() {
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(p.address.c_str());
                 ImGui::TableNextColumn();
-                if (p.seconds > 5) ImGui::TextDisabled("sin noticias desde hace %d s", (int)p.seconds);
-                else ImGui::TextUnformatted(p.in_game ? "jugando" : "sin cargar su partida");
+                if (p.seconds > 5) ImGui::TextDisabled(tr("sin noticias desde hace %d s"), (int)p.seconds);
+                else ImGui::TextUnformatted(p.in_game ? tr("jugando") : tr("sin cargar su partida"));
             }
             ImGui::EndTable();
         }
@@ -907,40 +910,40 @@ void page_lan() {
         coop_status(cs);
         if (cs.on && !st.peers.empty()) {
             if (cs.other.seconds < 0 || cs.other.seconds > 3) {
-                ImGui::TextDisabled("El otro Link: no se le ve (está en el tren, en un menú o sin jugar).");
+                ImGui::TextDisabled("%s", tr("El otro Link: no se le ve (está en el tren, en un menú o sin jugar)."));
             } else if (cs.other.here) {
-                ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), "%s está contigo, en la misma sala.",
+                ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), tr("%s está contigo, en la misma sala."),
                                    cs.other.name.c_str());
             } else {
-                ImGui::Text("%s está en otro sitio (zona %d, sala %d; tú: zona %d, sala %d).", cs.other.name.c_str(),
+                ImGui::Text(tr("%s está en otro sitio (zona %d, sala %d; tú: zona %d, sala %d)."), cs.other.name.c_str(),
                             cs.other.scene, cs.other.room, cs.scene, cs.room);
             }
         }
     }
     if (!st.log.empty()) {
-        ImGui::SeparatorText("Recibido");
+        ImGui::SeparatorText(tr("Recibido"));
         for (size_t i = st.log.size(); i-- > 0;) ImGui::TextWrapped("%s", st.log[i].c_str());
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::Spacing();
-    ImGui::TextWrapped("Lo recibido se queda al guardar dentro del juego, como lo que consigues tú. La primera vez, "
-                       "Windows puede preguntar si el juego puede usar la red: permítelo en redes privadas.");
+    ImGui::TextWrapped("%s", tr("Lo recibido se queda al guardar dentro del juego, como lo que consigues tú. La primera vez, "
+                                "Windows puede preguntar si el juego puede usar la red: permítelo en redes privadas."));
     ImGui::PopStyleColor();
 }
 
 void page_sound(Machine &m) {
     Config &c = g_cfg;
-    if (ImGui::SliderInt("Volumen", &c.volume, 0, 100, "%d %%")) frontend_apply_audio();
-    const char *interp[] = {"Ninguna (como la DS)", "Lineal", "Coseno", "Cúbica", "Gaussiana (SNES)"};
-    if (combo("Interpolación", &c.interpolation, interp, 5))
+    if (ImGui::SliderInt(tr("Volumen"), &c.volume, 0, 100, "%d %%")) frontend_apply_audio();
+    const char *interp[] = {tr("Ninguna (como la DS)"), tr("Lineal"), tr("Coseno"), tr("Cúbica"), tr("Gaussiana (SNES)")};
+    if (combo(tr("Interpolación"), &c.interpolation, interp, 5))
         m.SPU.SetInterpolation((melonDS::AudioInterpolation)c.interpolation);
-    help_marker("Suaviza los sonidos de baja frecuencia de muestreo. 'Ninguna' suena exactamente como la consola.");
-    ImGui::SeparatorText("Micrófono");
-    if (ImGui::Checkbox("Usar el micrófono del PC", &c.real_mic)) frontend_apply_audio();
-    help_marker("Para tocar la Flauta terrenal soplando de verdad. Si no, mantén pulsada la tecla o el botón "
-                "de 'Soplar'. La flauta se desliza arrastrando con el ratón o con el puntero del mando (stick "
-                "derecho con el gatillo derecho pulsado).");
-    ImGui::TextDisabled("Soplar: %s / %s", key_name(c.key[kActBlow]).c_str(), pad_name(c.pad[kActBlow]).c_str());
+    help_marker(tr("Suaviza los sonidos de baja frecuencia de muestreo. 'Ninguna' suena exactamente como la consola."));
+    ImGui::SeparatorText(tr("Micrófono"));
+    if (ImGui::Checkbox(tr("Usar el micrófono del PC"), &c.real_mic)) frontend_apply_audio();
+    help_marker(tr("Para tocar la Flauta terrenal soplando de verdad. Si no, mantén pulsada la tecla o el botón "
+                   "de 'Soplar'. La flauta se desliza arrastrando con el ratón o con el puntero del mando (stick "
+                   "derecho con el gatillo derecho pulsado)."));
+    ImGui::TextDisabled(tr("Soplar: %s / %s"), key_name(c.key[kActBlow]).c_str(), pad_name(c.pad[kActBlow]).c_str());
 }
 
 // A new ROM / save file chosen from the menu: used from the next start.
@@ -971,15 +974,15 @@ void page_system(Machine &m) {
         }
     }
 
-    ImGui::SeparatorText("Tu juego");
-    ImGui::TextWrapped("ROM: %s (versión de %s)", c.rom.c_str(), g_game->name);
-    ImGui::TextWrapped("Partida guardada: %s", g_save_path.c_str());
+    ImGui::SeparatorText(tr("Tu juego"));
+    ImGui::TextWrapped(tr("ROM: %s (versión de %s)"), c.rom.c_str(), tr(g_game->name));
+    ImGui::TextWrapped(tr("Partida guardada: %s"), g_save_path.c_str());
     // the game reads its language from the DS's settings when it starts
     {
-        std::string auto_label = std::string("El del ordenador (") + language_name(system_language()) + ")";
+        std::string auto_label = trf("El del ordenador (%s)", language_name(system_language()));
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
         bool have = c.language != kLangAuto && (game_languages() & (1u << c.language));   // else the computer's
-        if (ImGui::BeginCombo("Idioma del juego", have ? language_name(c.language) : auto_label.c_str())) {
+        if (ImGui::BeginCombo(tr("Idioma del juego"), have ? language_name(c.language) : auto_label.c_str())) {
             for (int l = kLangAuto; l <= kLangSpanish; l++) {
                 if (l != kLangAuto && !(game_languages() & (1u << l))) continue;
                 if (ImGui::Selectable(l == kLangAuto ? auto_label.c_str() : language_name(l), c.language == l) &&
@@ -991,15 +994,17 @@ void page_system(Machine &m) {
             }
             ImGui::EndCombo();
         }
-        help_marker("El idioma de los textos del juego, entre los que trae tu versión: la europea, inglés, "
-                    "francés, alemán, italiano y español; la de Estados Unidos, inglés, francés y español. Se "
-                    "aplica al reiniciar. La partida guardada sirve en cualquiera de ellos. Este menú sigue en "
-                    "español.");
+        help_marker(tr("El idioma de los textos del juego, entre los que trae tu versión: la europea, inglés, "
+                       "francés, alemán, italiano y español; la de Estados Unidos, inglés, francés y español. Se "
+                       "aplica al reiniciar. La partida guardada sirve en cualquiera de ellos."));
+        ui_language_combo();
+        help_marker(tr("El idioma de este menú, de la pantalla de inicio y de los avisos del port. Cambia al "
+                       "momento."));
     }
     ImGui::BeginDisabled(pick_busy());
-    if (ImGui::Button("Elegir otra ubicación del juego...")) pick_file(kPickRom, c.rom);
+    if (ImGui::Button(tr("Elegir otra ubicación del juego..."))) pick_file(kPickRom, c.rom);
     ImGui::SameLine();
-    if (ImGui::Button("Usar otro archivo de partida...")) pick_file(kPickSave, g_save_path);
+    if (ImGui::Button(tr("Usar otro archivo de partida..."))) pick_file(kPickSave, g_save_path);
     ImGui::EndDisabled();
     if (g_files_error) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.4f, 1.0f));
@@ -1007,43 +1012,59 @@ void page_system(Machine &m) {
         ImGui::PopStyleColor();
     }
     if (g_files_changed) {
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Se usará la próxima vez que abras el juego.");
-        ImGui::TextWrapped("Si reinicias ahora, se pierde lo que no hayas guardado dentro del juego.");
-        if (ImGui::Button("Reiniciar ahora")) frontend_restart();
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", tr("Se usará la próxima vez que abras el juego."));
+        ImGui::TextWrapped("%s", tr("Si reinicias ahora, se pierde lo que no hayas guardado dentro del juego."));
+        if (ImGui::Button(tr("Reiniciar ahora"))) frontend_restart();
     }
 
-    ImGui::SeparatorText("Información");
-    ImGui::TextWrapped("Tarjeta gráfica: %s", video_gpu_name().c_str());
+    ImGui::SeparatorText(tr("Información"));
+    ImGui::TextWrapped(tr("Tarjeta gráfica: %s"), video_gpu_name().c_str());
     ImGui::TextWrapped("OpenGL: %s", video_gl_version().c_str());
-    ImGui::Text("Presentación: %s", video_vulkan() ? "Vulkan" : "OpenGL");
-    static const char *names[] = {"Software (CPU)", "OpenGL clásico", "Alta calidad (compute)"};
+    ImGui::Text(tr("Presentación: %s"), video_vulkan() ? "Vulkan" : "OpenGL");
+    const char *names[] = {tr("Software (CPU)"), tr("OpenGL clásico"), tr("Alta calidad (compute)")};
     int r = video_active_renderer();
-    ImGui::Text("Renderizador: %s, %dx", r >= 0 ? names[r] : "-", video_active_scale());
-    ImGui::Text("Velocidad: %.1f FPS (la DS va a 59,8)", frontend_fps());
+    ImGui::Text(tr("Renderizador: %s, %dx"), r >= 0 ? names[r] : "-", video_active_scale());
+    ImGui::Text(tr("Velocidad: %.1f FPS (la DS va a 59,8)"), frontend_fps());
     float gpu_ms;
     int gpu_scale;
     if (frontend_gpu_ms(gpu_ms, gpu_scale)) {
-        ImGui::Text("Trabajo de la tarjeta gráfica: %.1f ms por imagen a %dx (%.0f %% del tiempo)", gpu_ms, gpu_scale,
+        ImGui::Text(tr("Trabajo de la tarjeta gráfica: %.1f ms por imagen a %dx (%.0f %% del tiempo)"), gpu_ms, gpu_scale,
                     gpu_ms / 16.74f * 100.0f);
-        help_marker("Lo que tarda la tarjeta gráfica en dibujar cada imagen del juego (el 3D, las capas 2D y "
-                    "la ventana), medido mientras juegas. Cada imagen dura 16,7 ms: si se acerca, la "
-                    "resolución automática baja.");
+        help_marker(tr("Lo que tarda la tarjeta gráfica en dibujar cada imagen del juego (el 3D, las capas 2D y "
+                       "la ventana), medido mientras juegas. Cada imagen dura 16,7 ms: si se acerca, la "
+                       "resolución automática baja."));
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Configuración: %s", config_path().c_str());
+    ImGui::TextWrapped(tr("Configuración: %s"), config_path().c_str());
     ImGui::PopStyleColor();
     ImGui::Spacing();
-    ImGui::TextWrapped("El juego guarda la partida él solo cuando guardas dentro del juego. "
-                       "Cerrar sin guardar pierde lo que no se haya guardado.");
+    ImGui::TextWrapped("%s", tr("El juego guarda la partida él solo cuando guardas dentro del juego. "
+                                "Cerrar sin guardar pierde lo que no se haya guardado."));
     ImGui::Spacing();
-    if (ImGui::Button("Volver al juego", ImVec2(ImGui::GetFontSize() * 10, 0))) menu_set_open(false);
+    if (ImGui::Button(tr("Volver al juego"), ImVec2(ImGui::GetFontSize() * 10, 0))) menu_set_open(false);
     ImGui::SameLine();
-    if (ImGui::Button("Salir del juego", ImVec2(ImGui::GetFontSize() * 10, 0))) g_quit = true;
+    if (ImGui::Button(tr("Salir del juego"), ImVec2(ImGui::GetFontSize() * 10, 0))) g_quit = true;
 }
 
 ImGuiTabItemFlags tab_flags(int tab) { return g_force_tab == tab ? ImGuiTabItemFlags_SetSelected : 0; }
 
 }  // namespace
+
+void ui_language_combo() {
+    Config &c = g_cfg;
+    std::string auto_label = trf("El del ordenador (%s)", ui_language_name(ui_system_language()));
+    int cur = c.menu_language;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::BeginCombo(tr("Idioma del menú###menu_language"), cur == kUiAuto ? auto_label.c_str() : ui_language_name(cur))) {
+        for (int l = kUiAuto; l < kUiLanguageCount; l++)
+            if (ImGui::Selectable(l == kUiAuto ? auto_label.c_str() : ui_language_name(l), cur == l) && cur != l) {
+                c.menu_language = l;
+                ui_language_set(l);
+                config_save();
+            }
+        ImGui::EndCombo();
+    }
+}
 
 void menu_debug_select_tab(int tab) { g_force_tab = tab; }
 int menu_page_count() { return 9; }
@@ -1137,12 +1158,12 @@ void menu_draw(Machine &m) {
     ImVec2 size(std::fmin(io.DisplaySize.x * 0.94f, 980 * g_ui_scale), std::fmin(io.DisplaySize.y * 0.92f, 700 * g_ui_scale));
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
-    ImGui::Begin("Zelda: Spirit Tracks  -  Menú (F1 / Esc para volver)", nullptr,
+    ImGui::Begin(tr("Zelda: Spirit Tracks  -  Menú (F1 / Esc para volver)###menu"), nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoSavedSettings);
     ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);   // widgets left, labels right
     if (ImGui::BeginTabBar("tabs")) {
-        if (ImGui::BeginTabItem("Gráficos", nullptr, tab_flags(0))) {
+        if (ImGui::BeginTabItem(tr("Gráficos###tab0"), nullptr, tab_flags(0))) {
             ImGui::BeginChild("g");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_graphics(m);
@@ -1150,7 +1171,7 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Pantallas", nullptr, tab_flags(1))) {
+        if (ImGui::BeginTabItem(tr("Pantallas###tab1"), nullptr, tab_flags(1))) {
             ImGui::BeginChild("p");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_screens(m);
@@ -1158,23 +1179,23 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Controles", nullptr, tab_flags(2))) {
+        if (ImGui::BeginTabItem(tr("Controles###tab2"), nullptr, tab_flags(2))) {
             ImGui::BeginChild("c");
             page_controls();
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Cómo jugar", nullptr, tab_flags(3))) {
+        if (ImGui::BeginTabItem(tr("Cómo jugar###tab3"), nullptr, tab_flags(3))) {
             ImGui::BeginChild("h");
             page_howto();
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Juego", nullptr, tab_flags(4))) {
+        if (ImGui::BeginTabItem(tr("Juego###tab4"), nullptr, tab_flags(4))) {
             page_game();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Trucos", nullptr, tab_flags(5))) {
+        if (ImGui::BeginTabItem(tr("Trucos###tab5"), nullptr, tab_flags(5))) {
             ImGui::BeginChild("t");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_cheats();
@@ -1182,7 +1203,7 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Red local", nullptr, tab_flags(6))) {
+        if (ImGui::BeginTabItem(tr("Red local###tab6"), nullptr, tab_flags(6))) {
             ImGui::BeginChild("r");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_lan();
@@ -1190,11 +1211,11 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Sonido", nullptr, tab_flags(7))) {
+        if (ImGui::BeginTabItem(tr("Sonido###tab7"), nullptr, tab_flags(7))) {
             page_sound(m);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Sistema", nullptr, tab_flags(8))) {
+        if (ImGui::BeginTabItem(tr("Sistema###tab8"), nullptr, tab_flags(8))) {
             ImGui::BeginChild("s");
             page_system(m);
             end_page_child();
@@ -1231,7 +1252,7 @@ void ui_draw_overlays(float fps, bool show_fps, const float *cursor, float frame
     };
     if (show_fps) {
         char buf[96];
-        if (frame_gen > 1.05f) snprintf(buf, sizeof buf, "%.0f FPS  (%.0f en pantalla con DLSS FG)", fps, fps * frame_gen);
+        if (frame_gen > 1.05f) snprintf(buf, sizeof buf, tr("%.0f FPS  (%.0f en pantalla con DLSS FG)"), fps, fps * frame_gen);
         else snprintf(buf, sizeof buf, "%.0f FPS", fps);
         text(buf);
     }
@@ -1293,7 +1314,7 @@ void ui_draw_progress(const char *title, int current, int count) {
     char buf[32];
     snprintf(buf, sizeof buf, "%d / %d", current, count);
     ImGui::ProgressBar(count > 0 ? (float)current / count : 0.0f, ImVec2(-FLT_MIN, 0), buf);
-    ImGui::TextDisabled("Solo tarda la primera vez: después se usa la caché de shaders.");
+    ImGui::TextDisabled("%s", tr("Solo tarda la primera vez: después se usa la caché de shaders."));
     ImGui::End();
 }
 

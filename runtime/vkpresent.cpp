@@ -36,6 +36,7 @@ void vkp_set_reflex(int) {}
 #include <windows.h>
 
 #include "vulkan/vulkan.h"
+#include "i18n.h"
 #include "video.h"
 
 #include <algorithm>
@@ -219,7 +220,7 @@ bool gl_get(T &fn, const char *name) {
 bool load_gl_interop(std::string &error) {
     for (const char *e : {"GL_EXT_memory_object", "GL_EXT_memory_object_win32", "GL_EXT_semaphore", "GL_EXT_semaphore_win32"})
         if (!has_gl_extension(e)) {
-            error = std::string("el controlador de OpenGL no tiene ") + e;
+            error = trf("el controlador de OpenGL no tiene %s", e);
             return false;
         }
     bool ok = gl_get(gl.GetUnsignedBytev, "glGetUnsignedBytevEXT") &&
@@ -231,7 +232,7 @@ bool load_gl_interop(std::string &error) {
               gl_get(gl.GenSemaphores, "glGenSemaphoresEXT") && gl_get(gl.DeleteSemaphores, "glDeleteSemaphoresEXT") &&
               gl_get(gl.WaitSemaphore, "glWaitSemaphoreEXT") && gl_get(gl.SignalSemaphore, "glSignalSemaphoreEXT") &&
               gl_get(gl.ImportSemaphoreWin32Handle, "glImportSemaphoreWin32HandleEXT");
-    if (!ok) error = "faltan funciones de interoperabilidad OpenGL/Vulkan";
+    if (!ok) error = tr("faltan funciones de interoperabilidad OpenGL/Vulkan");
     return ok;
 }
 
@@ -704,7 +705,7 @@ bool vkp_preinit() {
                 reinterpret_cast<void *>(GetProcAddress(g_vulkan_dll, "vkGetInstanceProcAddr")));
     }
     if (!vk.vkGetInstanceProcAddr) {
-        g_error = "no hay Vulkan en este PC (falta vulkan-1.dll)";
+        g_error = tr("no hay Vulkan en este PC (falta vulkan-1.dll)");
         fprintf(stderr, "[vk] no Vulkan loader\n");
         return false;
     }
@@ -723,10 +724,10 @@ bool vkp_init(SDL_Window *win, std::string &error) {
 #define VK_LOAD_G(name) vk.name = reinterpret_cast<PFN_##name>(vk.vkGetInstanceProcAddr(nullptr, #name));
     VK_GLOBAL(VK_LOAD_G)
 #undef VK_LOAD_G
-    if (!vk.vkCreateInstance) return fail(error, "el cargador de Vulkan no responde");
+    if (!vk.vkCreateInstance) return fail(error, tr("el cargador de Vulkan no responde"));
     uint32_t api = VK_API_VERSION_1_0;
     if (vk.vkEnumerateInstanceVersion) vk.vkEnumerateInstanceVersion(&api);
-    if (api < VK_API_VERSION_1_2) return fail(error, "hace falta Vulkan 1.2 o superior");
+    if (api < VK_API_VERSION_1_2) return fail(error, tr("hace falta Vulkan 1.2 o superior"));
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Zelda: Spirit Tracks";
     app.applicationVersion = 1;
@@ -741,9 +742,9 @@ bool vkp_init(SDL_Window *win, std::string &error) {
     VkResult r = vk.vkCreateInstance(&ici, nullptr, &g_instance);
     if (r != VK_SUCCESS) {
         g_instance = VK_NULL_HANDLE;
-        return fail(error, "vkCreateInstance falló (" + std::to_string((int)r) + ")");
+        return fail(error, trf("vkCreateInstance falló (%d)", (int)r));
     }
-    if (!load_instance_functions()) return fail(error, "faltan funciones de Vulkan");
+    if (!load_instance_functions()) return fail(error, tr("faltan funciones de Vulkan"));
 
     // the window's surface
     HWND hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
@@ -752,7 +753,7 @@ bool vkp_init(SDL_Window *win, std::string &error) {
     sci.hwnd = hwnd;
     if (!hwnd || vk.vkCreateWin32SurfaceKHR(g_instance, &sci, nullptr, &g_surface) != VK_SUCCESS) {
         g_surface = VK_NULL_HANDLE;
-        return fail(error, "no se pudo crear la superficie de Vulkan");
+        return fail(error, tr("no se pudo crear la superficie de Vulkan"));
     }
 
     // the GPU OpenGL runs on: same LUID (shared memory only works within one device)
@@ -773,7 +774,7 @@ bool vkp_init(SDL_Window *win, std::string &error) {
                 VK_API_VERSION_PATCH(p2.properties.apiVersion), match ? " (OpenGL's GPU)" : "");
         if (match && !g_phys) g_phys = d;
     }
-    if (!g_phys) return fail(error, "OpenGL y Vulkan no están en la misma tarjeta gráfica");
+    if (!g_phys) return fail(error, tr("OpenGL y Vulkan no están en la misma tarjeta gráfica"));
 
     // a queue that draws and presents
     vk.vkGetPhysicalDeviceQueueFamilyProperties(g_phys, &n, nullptr);
@@ -785,7 +786,7 @@ bool vkp_init(SDL_Window *win, std::string &error) {
         vk.vkGetPhysicalDeviceSurfaceSupportKHR(g_phys, i, g_surface, &present);
         if ((fams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) g_family = i;
     }
-    if (g_family == UINT32_MAX) return fail(error, "la tarjeta gráfica no puede presentar en esta ventana con Vulkan");
+    if (g_family == UINT32_MAX) return fail(error, tr("la tarjeta gráfica no puede presentar en esta ventana con Vulkan"));
 
     slb_check_adapter((void *)g_phys);
 
@@ -804,12 +805,12 @@ bool vkp_init(SDL_Window *win, std::string &error) {
     r = vk.vkCreateDevice(g_phys, &dci, nullptr, &g_dev);   // Streamline adds its queues and extensions
     if (r != VK_SUCCESS) {
         g_dev = VK_NULL_HANDLE;
-        return fail(error, "vkCreateDevice falló (" + std::to_string((int)r) + ")");
+        return fail(error, trf("vkCreateDevice falló (%d)", (int)r));
     }
     if (!load_device_functions()) {
         vk.vkDestroyDevice = nullptr;   // not loaded: leave the device to the process
         g_dev = VK_NULL_HANDLE;
-        return fail(error, "faltan funciones del dispositivo Vulkan");
+        return fail(error, tr("faltan funciones del dispositivo Vulkan"));
     }
     vk.vkGetDeviceQueue(g_dev, g_family, 0, &g_queue);
     slb_device_ready();
@@ -820,7 +821,7 @@ bool vkp_init(SDL_Window *win, std::string &error) {
     pci.queueFamilyIndex = g_family;
     if (vk.vkCreateCommandPool(g_dev, &pci, nullptr, &g_pool) != VK_SUCCESS) {
         g_pool = VK_NULL_HANDLE;
-        return fail(error, "vkCreateCommandPool falló");
+        return fail(error, tr("vkCreateCommandPool falló"));
     }
     for (Frame &f : g_frames) {
         VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
@@ -833,10 +834,10 @@ bool vkp_init(SDL_Window *win, std::string &error) {
         if (vk.vkAllocateCommandBuffers(g_dev, &ai, &f.cmd) != VK_SUCCESS ||
             vk.vkCreateFence(g_dev, &fi, nullptr, &f.fence) != VK_SUCCESS ||
             vk.vkCreateSemaphore(g_dev, &si, nullptr, &f.acquired) != VK_SUCCESS)
-            return fail(error, "no se pudieron crear los objetos de Vulkan");
+            return fail(error, tr("no se pudieron crear los objetos de Vulkan"));
     }
     if (!make_semaphore(g_sem_gl_done, g_gl_gl_done) || !make_semaphore(g_sem_vk_done, g_gl_vk_done))
-        return fail(error, "no se pudieron compartir semáforos entre OpenGL y Vulkan");
+        return fail(error, tr("no se pudieron compartir semáforos entre OpenGL y Vulkan"));
     vk.vkGetPhysicalDeviceSurfacePresentModesKHR(g_phys, g_surface, &n, nullptr);
     g_modes.resize(n);
     vk.vkGetPhysicalDeviceSurfacePresentModesKHR(g_phys, g_surface, &n, g_modes.data());
@@ -844,7 +845,7 @@ bool vkp_init(SDL_Window *win, std::string &error) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(win, &w, &h);
     if (!make_framebuffers(std::max(w, 1), std::max(h, 1)))
-        return fail(error, "no se pudieron compartir imágenes entre OpenGL y Vulkan");
+        return fail(error, tr("no se pudieron compartir imágenes entre OpenGL y Vulkan"));
     g_active = true;
     g_error.clear();
     atexit(shutdown_at_exit);

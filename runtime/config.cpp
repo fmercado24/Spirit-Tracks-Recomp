@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "i18n.h"
+
 namespace rt {
 
 Config g_cfg;
@@ -96,16 +98,17 @@ void config_default_controls(Config &c) {
 const char *action_label(int a) {
     // the DS buttons with what they do in Spirit Tracks
     static const char *names[kActCount] = {
-        "A (pasar texto)", "B (mapa)", "Select (colección)", "Start (pausa)", "Cruceta derecha", "Cruceta izquierda",
-        "Cruceta arriba", "Cruceta abajo", "R (sacar objeto)", "L (sacar objeto)", "X", "Y (barra de menú)",
-        "Soplar (micrófono)", "Tocar con el puntero del mando", "Avance rápido (mantener)",
-        "Cambiar pantallas", "Captura de pantalla", "Pantalla completa",
-        "Acción: hablar, mirar, coger, lanzar", "Espada / cañón del tren",
-        "Voltereta / silbato del tren",
-        "Mover a Link: arriba", "Mover a Link: abajo", "Mover a Link: izquierda", "Mover a Link: derecha",
-        "Caminar (mantener)", "Usar objeto (mantener: apuntar, soltar: usar)",
+        N_("A (pasar texto)"), N_("B (mapa)"), N_("Select (colección)"), N_("Start (pausa)"),
+        N_("Cruceta derecha"), N_("Cruceta izquierda"), N_("Cruceta arriba"), N_("Cruceta abajo"),
+        N_("R (sacar objeto)"), N_("L (sacar objeto)"), "X", N_("Y (barra de menú)"),
+        N_("Soplar (micrófono)"), N_("Tocar con el puntero del mando"), N_("Avance rápido (mantener)"),
+        N_("Cambiar pantallas"), N_("Captura de pantalla"), N_("Pantalla completa"),
+        N_("Acción: hablar, mirar, coger, lanzar"), N_("Espada / cañón del tren"),
+        N_("Voltereta / silbato del tren"),
+        N_("Mover a Link: arriba"), N_("Mover a Link: abajo"), N_("Mover a Link: izquierda"),
+        N_("Mover a Link: derecha"), N_("Caminar (mantener)"), N_("Usar objeto (mantener: apuntar, soltar: usar)"),
     };
-    return (a >= 0 && a < kActCount) ? names[a] : "?";
+    return (a >= 0 && a < kActCount) ? tr(names[a]) : "?";
 }
 
 const std::string &base_dir() {
@@ -262,6 +265,8 @@ std::vector<Field> fields(Config &c) {
         {"left_stick_deadzone", &c.stick_deadzone[0], nullptr, nullptr},
         {"right_stick_deadzone", &c.stick_deadzone[1], nullptr, nullptr},
         {"language", &c.language, nullptr, nullptr},
+        {"language_pack", nullptr, nullptr, &c.language_pack},
+        {"menu_language", &c.menu_language, nullptr, nullptr},
         {"rom", nullptr, nullptr, &c.rom},
         {"save", nullptr, nullptr, &c.save},
     };
@@ -290,6 +295,7 @@ void sanitize(Config &c) {
     c.control_style = clampi(c.control_style, 0, 1);
     c.touchpad = clampi(c.touchpad, kTouchpadOff, kTouchpadClick);
     c.language = clampi(c.language, kLangAuto, kLangSpanish);
+    c.menu_language = clampi(c.menu_language, kUiAuto, kUiLanguageCount - 1);
     for (int i = 0; i < 2; i++) {
         c.stick_sensitivity[i] = clampi(c.stick_sensitivity[i], 50, 200);
         c.stick_deadzone[i] = clampi(c.stick_deadzone[i], 0, 50);

@@ -17,6 +17,7 @@
 #include "GPU.h"
 #include "GPU3D.h"
 #include "SPU.h"
+#include "i18n.h"
 
 using namespace melonDS;
 
@@ -605,7 +606,7 @@ void fatal(const char *fmt, ...) {
     for (int i = 0; i < 16; i++)
         fprintf(stderr, "  r%-2d=%08x%s", i, c->r[i], (i % 4 == 3) ? "\n" : "");
     fflush(stderr);
-    std::string text = std::string("El juego se ha detenido por un error del port:\n") + msg;
+    std::string text = std::string(tr("El juego se ha detenido por un error del port:")) + "\n" + msg;
     frontend_fatal(text.c_str());
     std::_Exit(1);
 }

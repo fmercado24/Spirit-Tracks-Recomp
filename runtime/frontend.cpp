@@ -65,6 +65,7 @@
 #include "interp.h"
 #include "config.h"
 #include "coop.h"
+#include "i18n.h"
 #include "machine.h"
 #include "netsync.h"
 #include "padtouch.h"
@@ -448,7 +449,7 @@ void handle_events() {
                 g_pad = SDL_OpenGamepad(e.gdevice.which);
                 if (g_pad) {
                     gamepad_opened();
-                    osd_message("Mando conectado: %s. Cómo se juega con mando (experimental): F1 > Cómo jugar",
+                    osd_message(tr("Mando conectado: %s. Cómo se juega con mando (experimental): F1 > Cómo jugar"),
                                 SDL_GetGamepadName(g_pad));
                 }
             }
@@ -457,7 +458,7 @@ void handle_events() {
             if (g_pad && SDL_GetGamepadID(g_pad) == e.gdevice.which) {
                 SDL_CloseGamepad(g_pad);
                 g_pad = nullptr;
-                osd_message("Mando desconectado");
+                osd_message("%s", tr("Mando desconectado"));
             }
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -662,7 +663,7 @@ void compile_shaders(Machine &m) {
             if (SDL_HasEvent(SDL_EVENT_QUIT)) quit();
             video_draw_game(m, 0.25f);
             ui_begin_frame();
-            ui_draw_progress("Preparando los gráficos...", cur + 1, count);
+            ui_draw_progress(tr("Preparando los gráficos..."), cur + 1, count);
             ui_end_frame();
             show(false);
         }
@@ -740,8 +741,8 @@ void present(Machine &m, float brightness, bool game, bool fence = false) {
         std::string dir = data_dir() + "capturas";
         SDL_CreateDirectory(dir.c_str());
         std::string name = "spirit_tracks_" + timestamp() + ".png";
-        if (video_save_window_png(dir + "/" + name)) osd_message("Captura guardada: capturas/%s", name.c_str());
-        else osd_message("No se pudo guardar la captura");
+        if (video_save_window_png(dir + "/" + name)) osd_message(tr("Captura guardada: capturas/%s"), name.c_str());
+        else osd_message("%s", tr("No se pudo guardar la captura"));
     }
     bool cursor = g_pad && ((g_cfg.right_stick_cursor && SDL_GetTicksNS() - g_cursor_seen < 3000000000ull) ||
                             SDL_GetTicksNS() - g_touchpad_seen < 1000000000ull);
@@ -891,7 +892,7 @@ void perf_guard(Machine &m) {
             "resolution lowered to %dx\n", fps, cur, busy * 100, gpu_ms, to);
     g_cfg.auto_limit = to;
     apply_video(m);
-    osd_message("Resolución automática bajada a %dx para mantener los 60 FPS", to);
+    osd_message(tr("Resolución automática bajada a %dx para mantener los 60 FPS"), to);
 }
 
 // Frames shown (fps_limit). At about the DS's 60, every emulated frame, as ever. Under it,
@@ -1132,17 +1133,13 @@ bool frontend_gpu_ms(float &ms, int &scale) {
 double frontend_display_hz() { return g_display_hz; }
 
 std::string frontend_frame_gen_blocker() {
-    if (!video_vulkan()) return "Necesita la presentación con Vulkan.";
-    if (!g_cfg.dlss_fg) return "Desactivada.";
-    if (g_display_hz < 99.0 && !g_fg_force) {
-        char buf[200];
-        snprintf(buf, sizeof buf,
-                 "Esta pantalla va a %.0f Hz: hace falta una de 100 Hz o más para ver los fotogramas generados "
-                 "(se activa sola si mueves la ventana a una así).",
-                 g_display_hz);
-        return buf;
-    }
-    if (g_fast || action_down(kActFast)) return "En pausa durante el avance rápido.";
+    if (!video_vulkan()) return tr("Necesita la presentación con Vulkan.");
+    if (!g_cfg.dlss_fg) return tr("Desactivada.");
+    if (g_display_hz < 99.0 && !g_fg_force)
+        return trf("Esta pantalla va a %.0f Hz: hace falta una de 100 Hz o más para ver los fotogramas generados "
+                   "(se activa sola si mueves la ventana a una así).",
+                   g_display_hz);
+    if (g_fast || action_down(kActFast)) return tr("En pausa durante el avance rápido.");
     return "";
 }
 bool frontend_blowing() { return g_blow; }
@@ -1165,7 +1162,7 @@ void frontend_apply_audio() {
         SDL_AudioSpec spec{SDL_AUDIO_S16, 1, 47605};
         g_mic = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, nullptr, nullptr);
         if (g_mic) SDL_ResumeAudioStreamDevice(g_mic);
-        else osd_message("No se pudo abrir el micrófono: %s", SDL_GetError());
+        else osd_message(tr("No se pudo abrir el micrófono: %s"), SDL_GetError());
     } else if (!g_cfg.real_mic && g_mic) {
         SDL_DestroyAudioStream(g_mic);
         g_mic = nullptr;
@@ -1187,7 +1184,7 @@ int frontend_mic_read(int16_t *data, int count) {
 
 void frontend_fatal(const char *message) {
     if (g_win) SDL_SetWindowFullscreen(g_win, false);
-    std::string text = std::string(message) + "\n\nLos detalles están en spirit-tracks.log.";
+    std::string text = std::string(message) + "\n\n" + tr("Los detalles están en spirit-tracks.log.");
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Zelda: Spirit Tracks - error", text.c_str(), g_win);
 }
 
@@ -1316,10 +1313,10 @@ bool frontend_init(const std::string &title, std::string &error) {
         vulkan = false;
     }
     if (!ui_init(g_win, video_context())) {
-        error = "No se pudo iniciar la interfaz (ImGui).";
+        error = tr("No se pudo iniciar la interfaz (ImGui).");
         return false;
     }
-    if (!vk_error.empty()) osd_message("No se pudo presentar con Vulkan: se usa OpenGL (detalles en F1 > Gráficos)");
+    if (!vk_error.empty()) osd_message("%s", tr("No se pudo presentar con Vulkan: se usa OpenGL (detalles en F1 > Gráficos)"));
     video_set_vsync(g_cfg.vsync);
     update_display_hz();
 
@@ -1387,7 +1384,7 @@ void frontend_attach(Machine &m) {
     m.SPU.SetInterpolation((melonDS::AudioInterpolation)g_cfg.interpolation);
     apply_video(m);
     if (g_cfg.renderer != video_active_renderer())
-        osd_message("El renderizador elegido no está disponible en esta tarjeta gráfica");
+        osd_message("%s", tr("El renderizador elegido no está disponible en esta tarjeta gráfica"));
     g_next_ns = SDL_GetTicksNS() + kFrameNs;
     g_stat_ns = g_fps_t0 = SDL_GetTicksNS();
 }

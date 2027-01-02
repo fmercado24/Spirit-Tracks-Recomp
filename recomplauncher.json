@@ -7,15 +7,20 @@
     {
       "id": "game",
       "label": "Your Spirit Tracks ROM (.nds), European or US release",
-      "help": "The European (game code BKIP) and US (BKIE) releases work. The Japanese one does not yet.",
+      "help": "The original European (game code BKIP) and US (BKIE) releases work. Any other copy is refused with the reason and the versions that work.",
       "formats": [{ "type": "file", "extensions": ["nds"] }],
-      "check": { "ids": ["BKIP", "BKIE"] },
+      "check": { "ids": ["BKIP", "BKIE", "BKIJ", "BKIK"] },
       "dumps": [
         { "name": "Europe", "size": 134217728, "crc32": "84aa2400" },
         { "name": "USA", "size": 134217728, "crc32": "38392357" }
       ]
     }
   ],
+  "prepare": {
+    "program": ["spirit-tracks.exe", "spirit-tracks"],
+    "args": ["--check-rom={input:game}"],
+    "label": "Checking your ROM"
+  },
   "start": {
     "program": ["spirit-tracks.exe", "spirit-tracks"],
     "args": ["--game={input:game}"],
@@ -26,7 +31,7 @@
   "settings": [
     {
       "id": "language", "label": "Game Language", "group": "Language",
-      "help": "The language of the game's text. Your computer's picks it from your system, or English. The US release has only English, French and Spanish: with it, German and Italian fall back to Your computer's. The port's own F1 menu stays in Spanish.",
+      "help": "The language of the game's text. Your computer's picks it from your system, or English. The US release has only English, French and Spanish: with it, German and Italian fall back to Your computer's.",
       "choices": [
         { "label": "Your computer's", "set": { "language": "0" } },
         { "label": "English", "set": { "language": "1" } },
@@ -36,6 +41,17 @@
         { "label": "Español", "set": { "language": "5" } }
       ],
       "defaults": { "language": "0" }
+    },
+    {
+      "id": "menu_language", "label": "Menu Language", "group": "Language",
+      "help": "The language of the port's own F1 menu, first screen and messages. Your computer's picks Spanish or Portuguese from your system, or English.",
+      "choices": [
+        { "label": "Your computer's", "set": { "menu_language": "0" } },
+        { "label": "Español", "set": { "menu_language": "1" } },
+        { "label": "English", "set": { "menu_language": "2" } },
+        { "label": "Português", "set": { "menu_language": "3" } }
+      ],
+      "defaults": { "menu_language": "0" }
     },
     {
       "id": "fullscreen", "label": "Window Mode", "group": "Display",

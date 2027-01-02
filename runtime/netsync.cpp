@@ -56,6 +56,7 @@
 #include "cheats.h"
 #include "config.h"
 #include "coop.h"
+#include "i18n.h"
 #include "ui.h"
 
 namespace rt {
@@ -193,7 +194,7 @@ std::string my_name() {
     if (!g_cfg.lan_name.empty()) return g_cfg.lan_name;
     static std::string host = [] {
         char b[256] = {};
-        return gethostname(b, sizeof b - 1) == 0 && b[0] ? std::string(b) : std::string("Jugador");
+        return gethostname(b, sizeof b - 1) == 0 && b[0] ? std::string(b) : std::string(tr("Jugador"));
     }();
     return host;
 }
@@ -226,13 +227,13 @@ bool open_net(int port) {
         return WSAStartup(MAKEWORD(2, 2), &d) == 0;
     }();
     if (!wsa) {
-        g_error = "Windows no deja usar la red (WSAStartup).";
+        g_error = tr("Windows no deja usar la red (WSAStartup).");
         return false;
     }
 #endif
     Socket s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == kNoSocket) {
-        g_error = "No se pudo usar la red (socket, error " + std::to_string(last_error()) + ").";
+        g_error = trf("No se pudo usar la red (socket, error %d).", last_error());
         return false;
     }
     int one = 1;
@@ -252,9 +253,8 @@ bool open_net(int port) {
     a.sin_port = htons((uint16_t)port);
     if (bind(s, (const sockaddr *)&a, sizeof a) != 0) {
         int e = last_error();
-        g_error = in_use(e) ? "El puerto UDP " + std::to_string(port) + " ya lo usa otro programa."
-                            : "No se pudo abrir el puerto UDP " + std::to_string(port) + " (error " +
-                                  std::to_string(e) + ").";
+        g_error = in_use(e) ? trf("El puerto UDP %d ya lo usa otro programa.", port)
+                            : trf("No se pudo abrir el puerto UDP %d (error %d).", port, e);
         close_socket(s);
         return false;
     }
@@ -332,7 +332,7 @@ void parse_peer() {
     a.sin_family = AF_INET;
     a.sin_port = htons((uint16_t)port);
     if (port <= 0 || port > 65535 || inet_pton(AF_INET, t.c_str(), &a.sin_addr) != 1) {
-        g_peer_error = "La IP del otro PC no es válida (tiene que ser como 192.168.1.20).";
+        g_peer_error = tr("La IP del otro PC no es válida (tiene que ser como 192.168.1.20).");
         return;
     }
     g_peer_addr = a;
@@ -514,7 +514,7 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
     std::vector<std::string> what;
     auto item_name = [](int i) {
         const char *n = cheats_item_name(i);
-        return n ? std::string(n) : "objeto " + std::to_string(i);
+        return n ? std::string(n) : trf("objeto %d", i);
     };
     uint32_t lost[2] = {join ? 0 : peer.base.items[0] & ~r.items[0], join ? 0 : peer.base.items[1] & ~r.items[1]};
     bool take = bits(lost[0]) + bits(lost[1]) <= 2;   // more at once is no item swap: left alone
@@ -527,7 +527,7 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
             what.push_back(item_name(i));
         } else if (take && (lost[w] & bit) && mine) {
             cheats_set_item(i, false);
-            what.push_back("sin " + item_name(i));
+            what.push_back(trf("sin %s", item_name(i).c_str()));
         }
     }
     // the sizes and the hearts only grow: the bigger one (after the items: a bow comes
@@ -535,16 +535,16 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
     if (cheats_read(s)) {
         if (r.quiver > s.quiver && r.quiver <= 2) {
             cheats_set_quiver(r.quiver);
-            what.push_back(r.quiver == 1 ? "carcaj mediano" : "carcaj grande");
+            what.push_back(r.quiver == 1 ? tr("carcaj mediano") : tr("carcaj grande"));
         }
         if (r.bomb_bag > s.bomb_bag && r.bomb_bag <= 2) {
             cheats_set_bomb_bag(r.bomb_bag);
-            what.push_back(r.bomb_bag == 1 ? "bolsa de bombas mediana" : "bolsa de bombas grande");
+            what.push_back(r.bomb_bag == 1 ? tr("bolsa de bombas mediana") : tr("bolsa de bombas grande"));
         }
         int hearts = (r.health_max + 3) / 4, mine = (s.health_max + 3) / 4;
         if (hearts > mine && hearts <= 16) {
             cheats_set_hearts(hearts);
-            what.push_back(std::to_string(hearts) + " corazones");
+            what.push_back(trf("%d corazones", hearts));
         }
     }
     // marks it cleared (since its last message) that this copy got from another and has
@@ -564,8 +564,8 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
             }
             if (n) {
                 cheats_add_story(add);
-                what.push_back(n == 1 ? "avance de la historia (1 marca)"
-                                      : "avance de la historia (" + std::to_string(n) + " marcas)");
+                what.push_back(n == 1 ? std::string(tr("avance de la historia (1 marca)"))
+                                      : trf("avance de la historia (%d marcas)", n));
             }
             if (nc) cheats_clear_story(clear);
             cleared += nc;
@@ -594,8 +594,8 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
                 }
             if (n) {
                 cheats_add_world(add);
-                what.push_back(n == 1 ? "cofres, puertas e interruptores (1 marca)"
-                                      : "cofres, puertas e interruptores (" + std::to_string(n) + " marcas)");
+                what.push_back(n == 1 ? std::string(tr("cofres, puertas e interruptores (1 marca)"))
+                                      : trf("cofres, puertas e interruptores (%d marcas)", n));
             }
             if (nc) cheats_clear_world(clear);
             cleared += nc;
@@ -624,16 +624,18 @@ void apply(Peer &peer, const Progress &r, bool join, bool story, bool world) {
                 g.course |= add_marks.course;
                 for (int i = 0; i < add_marks.rooms; i++)
                     for (int j = 0; j < CheatCourseMarks::kWords; j++) g.rooms[add_marks.room[i]][j] |= add_marks.marks[i][j];
-                what.push_back("algo en esta zona (un interruptor, una puerta...)");
+                what.push_back(tr("algo en esta zona (un interruptor, una puerta...)"));
             }
         }
     }
-    if (cleared) log_line(peer.name + ": " + std::to_string(cleared) + (cleared == 1 ? " marca que su juego ha quitado, quitada aquí también" : " marcas que su juego ha quitado, quitadas aquí también"));
+    if (cleared)
+        log_line(cleared == 1 ? trf("%s: 1 marca que su juego ha quitado, quitada aquí también", peer.name.c_str())
+                              : trf("%s: %d marcas que su juego ha quitado, quitadas aquí también", peer.name.c_str(), cleared));
     if (what.empty()) return;
     std::string text;
     for (const std::string &w : what) text += (text.empty() ? "" : ", ") + w;
     log_line(peer.name + ": " + text);
-    osd_message("Red local (%s): %s", peer.name.c_str(), text.c_str());
+    osd_message("%s", trf("Red local (%s): %s", peer.name.c_str(), text.c_str()).c_str());
 }
 
 void receive(bool ready, bool apply_now) {
@@ -673,7 +675,7 @@ void receive(bool ready, bool apply_now) {
         peer.addr = from;
         peer.name = name[0] ? name : "?";
         peer.last_ns = now;
-        if (fresh) log_line(peer.name + " (" + address_text(from) + ") se ha unido");
+        if (fresh) log_line(trf("%s (%s) se ha unido", peer.name.c_str(), address_text(from).c_str()));
         uint16_t flags = get16(b + 6);
         peer.in_game = flags & 1;
         // a new adventure here joins again (see netsync_frame); paused, later
@@ -714,7 +716,7 @@ void netsync_frame(bool game_runs) {
     if (!c.lan_sync) {
         if (g_sock != kNoSocket) {
             close_net();
-            log_line("Compartir desactivado");
+            log_line(tr("Compartir desactivado"));
         }
         g_error.clear();
         return;
@@ -726,8 +728,8 @@ void netsync_frame(bool game_runs) {
         g_retry_ns = now + 5 * kSecond;
         if (!g_id) g_id = random32();
         if (!open_net(c.lan_port)) return;
-        log_line("Buscando otras partidas (grupo \"" + (c.lan_group.empty() ? std::string("zelda") : c.lan_group) +
-                 "\", puerto " + std::to_string(c.lan_port) + ")");
+        log_line(trf("Buscando otras partidas (grupo \"%s\", puerto %d)",
+                     c.lan_group.empty() ? "zelda" : c.lan_group.c_str(), c.lan_port));
     }
     if (now - g_broadcasts_ns > 10 * kSecond || !g_broadcasts_ns) {   // the computer may change networks
         find_broadcasts();
@@ -765,7 +767,7 @@ void netsync_frame(bool game_runs) {
     // copies not heard from for a minute are gone
     for (size_t i = g_peers.size(); i-- > 0;)
         if (g_peers[i].last_ns + 60 * kSecond < now) {
-            log_line(g_peers[i].name + " se ha ido");
+            log_line(trf("%s se ha ido", g_peers[i].name.c_str()));
             g_peers.erase(g_peers.begin() + (long)i);
         }
 }

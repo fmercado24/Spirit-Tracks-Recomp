@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "config.h"
+#include "i18n.h"
 #include "machine.h"
 
 extern "C" {
@@ -188,20 +189,20 @@ bool loaded(Loaded &l) {
 }  // namespace
 
 const CheatItemInfo kCheatItems[] = {
-    {kItemSword, "Espada de aprendiz"},      {kItemShield, "Escudo"},
-    {kItemWhirlwind, "Vórtice del viento"},  {kItemBoomerang, "Bumerán"},
-    {kItemWhip, "Látigo"},                   {kItemBow, "Arco"},
-    {kItemBombs, "Bombas"},                  {kItemSandRod, "Báculo de las Arenas"},
-    {kItemPanFlute, "Flauta terrenal"},      {kItemRecruitUniform, "Uniforme de aprendiz"},
-    {kItemScrollSpin, "Esgrimidorium: gran ataque circular"},
-    {kItemScrollBeam, "Esgrimidorium: ondas con la espada"},
-    {kItemLokomoSword, "Espada Trenebunda"}, {kItemAncientShield, "Escudo arcano"},
+    {kItemSword, N_("Espada de aprendiz")},      {kItemShield, N_("Escudo")},
+    {kItemWhirlwind, N_("Vórtice del viento")},  {kItemBoomerang, N_("Bumerán")},
+    {kItemWhip, N_("Látigo")},                   {kItemBow, N_("Arco")},
+    {kItemBombs, N_("Bombas")},                  {kItemSandRod, N_("Báculo de las Arenas")},
+    {kItemPanFlute, N_("Flauta terrenal")},      {kItemRecruitUniform, N_("Uniforme de aprendiz")},
+    {kItemScrollSpin, N_("Esgrimidorium: gran ataque circular")},
+    {kItemScrollBeam, N_("Esgrimidorium: ondas con la espada")},
+    {kItemLokomoSword, N_("Espada Trenebunda")}, {kItemAncientShield, N_("Escudo arcano")},
 };
 const int kCheatItemCount = (int)(sizeof kCheatItems / sizeof kCheatItems[0]);
 
 const char *cheats_item_name(int item) {
     for (const CheatItemInfo &it : kCheatItems)
-        if (it.id == item) return it.name;
+        if (it.id == item) return tr(it.name);
     return nullptr;
 }
 

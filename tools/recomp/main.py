@@ -13,6 +13,7 @@ tools/fetch_decomp_config.sh); the others' is made from it first (build/config/<
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import time
@@ -189,8 +190,13 @@ def generate(v: Version, extract: Path, config: Path, out: Path, amap: AddrMap) 
     d.append("};")
     # the runtime's addresses (RT_GAME_ADDRS), at this version's
     addrs = [f"        0x{amap.xlate(mod, a):08x}u,   /* {name} */" for name, mod, a in runtime_addrs()]
+    # what the runtime checks a ROM against: its header, the whole file and the code alone
+    rom = json.loads((extract / "rom.json").read_text())["rom"]
+    if "code_crc32" not in rom:
+        raise SystemExit(f"{extract}/rom.json: extracted by an older tools/ndsrom.py, extract the ROM again")
     d.append(f"const RProgram rt_program_{v.id} = {{")
     d.append(f'    "{v.id}", "{v.gamecode}", "{v.name}", 0x{v.header_crc:04x}u, 0x{v.languages:02x}u,')
+    d.append(f"    0x{v.crc32}u, 0x{rom['code_crc32']}u,")
     d.append(f"    modules, {len(mods)},")
     d.append("    {")
     d += addrs

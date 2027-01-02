@@ -43,12 +43,16 @@ void ui_draw_overlays(float fps, bool show_fps, const float *cursor /* DS x, y o
                       const UiMarker *marker = nullptr);
 bool ui_overlays_active();
 void ui_draw_progress(const char *title, int current, int count);
+void ui_language_combo();   // the menu's language (i18n.h), for F1 > Sistema and the first screen
 
 // setup.cpp: the game's files. Nothing is searched for: the user picks the ROM.
 enum { kPickRom = 0, kPickSave = 1 };
-// "" when it is a ROM this port runs (its version in *prog)
+// "" when it is a ROM this port runs (its version in *prog; header and code checked), else
+// what it is, in the menu's language, and the versions that work
 std::string rom_problem(const std::string &path, const RProgram **prog = nullptr);
-std::string versions_list();                             // "Europa (BKIP) y Estados Unidos (BKIE)"
+std::string rom_problem_data(const uint8_t *rom, size_t size, const RProgram **prog = nullptr);
+std::string versions_list();    // "This port runs the original ... of Europe (BKIP, CRC32 84aa2400) and ..."
+std::string versions_short();   // "Europa (BKIP) y Estados Unidos (BKIE)"
 std::string default_save_path(const std::string &rom);  // next to the ROM, with .sav (saves/ in a given data folder)
 // The first-start screen: asks where the ROM is (and shows where the save goes).
 // rom / save hold the current choice (save "" = next to the ROM); false = quit.

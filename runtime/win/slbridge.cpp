@@ -22,6 +22,8 @@
 
 #include "slbridge.h"
 
+#include "i18n.h"
+
 namespace rt {
 bool sl_verify_signature(const wchar_t *path);   // slverify.cpp
 }
@@ -72,24 +74,20 @@ void log_message(sl::LogType type, const char *msg) {
 std::string reason(sl::Result r) {
     switch (r) {
     case sl::Result::eErrorOSOutOfDate:
-        return "Hace falta Windows 10 versión 2004 o posterior.";
+        return rt::tr("Hace falta Windows 10 versión 2004 o posterior.");
     case sl::Result::eErrorOSDisabledHWS:
-        return "Activa la «Programación de GPU acelerada por hardware» (Configuración de Windows > Sistema > "
-               "Pantalla > Gráficos) y reinicia el PC.";
+        return rt::tr("Activa la «Programación de GPU acelerada por hardware» (Configuración de Windows > Sistema > "
+                      "Pantalla > Gráficos) y reinicia el PC.");
     case sl::Result::eErrorDriverOutOfDate:
-        return "El controlador de NVIDIA es demasiado antiguo: actualízalo.";
+        return rt::tr("El controlador de NVIDIA es demasiado antiguo: actualízalo.");
     case sl::Result::eErrorNoSupportedAdapterFound:
     case sl::Result::eErrorAdapterNotSupported:
-        return "Esta tarjeta gráfica no la admite (necesita una NVIDIA GeForce RTX 40 o 50).";
+        return rt::tr("Esta tarjeta gráfica no la admite (necesita una NVIDIA GeForce RTX 40 o 50).");
     case sl::Result::eErrorFeatureMissing:
     case sl::Result::eErrorFeatureFailedToLoad:
     case sl::Result::eErrorFeatureMissingDependency:
-        return "No se pudieron cargar los archivos de NVIDIA (sl.dlss_g.dll, nvngx_dlssg.dll).";
-    default: {
-        char buf[96];
-        snprintf(buf, sizeof buf, "No está disponible (Streamline, código %d).", (int)r);
-        return buf;
-    }
+        return rt::tr("No se pudieron cargar los archivos de NVIDIA (sl.dlss_g.dll, nvngx_dlssg.dll).");
+    default: return rt::trf("No está disponible (Streamline, código %d).", (int)r);
     }
 }
 
@@ -136,20 +134,20 @@ bool slb_load() {
     g_dir.erase(g_dir.find_last_of(L"\\/") + 1);
     std::wstring path = g_dir + L"sl.interposer.dll";
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        g_why = "Faltan los archivos de NVIDIA junto al juego (sl.interposer.dll y los demás de LEEME.txt).";
+        g_why = rt::tr("Faltan los archivos de NVIDIA junto al juego (sl.interposer.dll y los demás de LEEME.txt).");
         fprintf(stderr, "[sl] no sl.interposer.dll next to the .exe: no DLSS Frame Generation\n");
         return false;
     }
     // NVIDIA's binaries are signed twice (Windows' certificate and NVIDIA's own); the
     // interposer checks the plugins it loads the same way.
     if (!sl_verify_signature(path.c_str())) {
-        g_why = "sl.interposer.dll no lleva una firma válida de NVIDIA: no se carga.";
+        g_why = rt::tr("sl.interposer.dll no lleva una firma válida de NVIDIA: no se carga.");
         fprintf(stderr, "[sl] sl.interposer.dll is not signed by NVIDIA: not loaded\n");
         return false;
     }
     g_mod = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!g_mod) {
-        g_why = "No se pudo cargar sl.interposer.dll.";
+        g_why = rt::tr("No se pudo cargar sl.interposer.dll.");
         fprintf(stderr, "[sl] LoadLibrary(sl.interposer.dll) failed: %lu\n", GetLastError());
         return false;
     }
@@ -160,7 +158,7 @@ bool slb_load() {
               get(p_slFreeResources, "slFreeResources") && get(p_slSetFeatureLoaded, "slSetFeatureLoaded");
     p_vkGetInstanceProcAddr = reinterpret_cast<void *>(GetProcAddress(g_mod, "vkGetInstanceProcAddr"));
     if (!ok || !p_vkGetInstanceProcAddr) {
-        g_why = "sl.interposer.dll no es la versión esperada.";
+        g_why = rt::tr("sl.interposer.dll no es la versión esperada.");
         FreeLibrary(g_mod);
         g_mod = nullptr;
         return false;

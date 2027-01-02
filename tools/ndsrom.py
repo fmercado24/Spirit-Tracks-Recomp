@@ -24,6 +24,7 @@ import hashlib
 import json
 import struct
 import sys
+import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -252,6 +253,18 @@ class NdsRom:
             raise ValueError(f"overlay {ov.id}: got {len(blob):#x} bytes, table says {ov.ram_size:#x}")
         return blob
 
+    def code_crc32(self) -> int:
+        """CRC-32 of the game's code, which the port checks (runtime/setup.cpp): the ARM9
+        binary after its first 2 KB (encrypted in some dumps), the ARM9 overlay table and
+        every overlay's file, in the table's order."""
+        off, size = self.h(0x20), self.h(0x2C)
+        crc = zlib.crc32(self.data[off + 0x800:off + size])
+        toff, tsize = self.h(0x50), self.h(0x54)
+        crc = zlib.crc32(self.data[toff:toff + tsize], crc)
+        for ov in self.overlays9():
+            crc = zlib.crc32(self.data[ov.rom_offset:ov.rom_offset + ov.rom_size], crc)
+        return crc
+
     def file_tree(self) -> dict[int, str]:
         """Map NitroFS file id -> path, walking the FNT."""
         base = self.h(0x40)
@@ -353,7 +366,7 @@ def cmd_extract(rom: NdsRom, out: Path) -> None:
 
     meta = {
         "rom": {"title": rom.title, "gamecode": rom.gamecode, "version": rom.version,
-                "sha1": rom.sha1, **rom.checks()},
+                "sha1": rom.sha1, "code_crc32": f"{rom.code_crc32():08x}", **rom.checks()},
         "arm9": asdict(a9),
         "arm7": {"rom_offset": a7off, "entry": rom.h(0x34), "ram_address": rom.h(0x38),
                  "size": a7size},

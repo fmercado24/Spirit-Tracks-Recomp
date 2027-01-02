@@ -121,6 +121,7 @@ add_executable(spirit-tracks
   runtime/coop.cpp
   runtime/interp.cpp
   runtime/setup.cpp
+  runtime/i18n.cpp
   runtime/vkpresent.cpp)
 target_include_directories(spirit-tracks PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_compile_options(spirit-tracks PRIVATE -Wall -Wno-unused-parameter -Wno-missing-braces -fno-strict-aliasing)
