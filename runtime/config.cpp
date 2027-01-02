@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "i18n.h"
+#include "langpack.h"
 
 namespace rt {
 
@@ -137,8 +139,9 @@ void set_data_dir(const std::string &dir) {
 #endif
     }
     SDL_CreateDirectory(g_data_dir.c_str());   // with the folders above it
-    // where texture packs and screenshots go, there for a launcher's buttons to open
+    // where texture packs, language packs and screenshots go, there for a launcher's buttons to open
     SDL_CreateDirectory((g_data_dir + "texturas").c_str());
+    SDL_CreateDirectory((g_data_dir + "idiomas").c_str());
     SDL_CreateDirectory((g_data_dir + "capturas").c_str());
 }
 
@@ -158,24 +161,31 @@ const char *language_name(int lang) {
     }
 }
 
-int system_language() {
-    // the first of the computer's preferred languages that this version of the game has
-    static const std::vector<int> preferred = [] {
-        static const struct { const char *code; int lang; } known[] = {
-            {"en", kLangEnglish}, {"fr", kLangFrench}, {"de", kLangGerman}, {"it", kLangItalian}, {"es", kLangSpanish}};
-        std::vector<int> out;
+const std::vector<std::string> &preferred_languages() {
+    static const std::vector<std::string> codes = [] {
+        std::vector<std::string> out;
         int count = 0;
         if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
-            for (int i = 0; i < count; i++)
-                for (auto &k : known)
-                    if (locales[i]->language && SDL_strcasecmp(locales[i]->language, k.code) == 0) out.push_back(k.lang);
+            for (int i = 0; i < count; i++) {
+                if (!locales[i]->language) continue;
+                std::string code = locales[i]->language;
+                for (char &ch : code) ch = (char)SDL_tolower((unsigned char)ch);
+                if (std::find(out.begin(), out.end(), code) == out.end()) out.push_back(code);
+            }
             SDL_free(locales);
         }
         return out;
     }();
+    return codes;
+}
+
+int system_language() {
+    // the first of the computer's preferred languages that this version of the game has
+    static const char *const codes[] = {"", "en", "fr", "de", "it", "es"};
     uint32_t have = game_languages();
-    for (int l : preferred)
-        if (have & (1u << l)) return l;
+    for (const std::string &code : preferred_languages())
+        for (int l = kLangEnglish; l <= kLangSpanish; l++)
+            if (code == codes[l] && (have & (1u << l))) return l;
     if (have & (1u << kLangEnglish)) return kLangEnglish;
     for (int l = kLangEnglish; l <= kLangSpanish; l++)
         if (have & (1u << l)) return l;
@@ -183,6 +193,7 @@ int system_language() {
 }
 
 int game_language() {
+    if (const LangPack *p = langpack_active()) return p->base;   // its texts are in place of the base's
     int l = g_cfg.language;
     return l != kLangAuto && (game_languages() & (1u << l)) ? l : system_language();
 }

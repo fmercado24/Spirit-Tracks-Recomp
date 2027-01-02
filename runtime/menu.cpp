@@ -18,6 +18,7 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "i18n.h"
+#include "langpack.h"
 #include "interp.h"
 #include "machine.h"
 #include "netsync.h"
@@ -977,26 +978,44 @@ void page_system(Machine &m) {
     ImGui::SeparatorText(tr("Tu juego"));
     ImGui::TextWrapped(tr("ROM: %s (versión de %s)"), c.rom.c_str(), tr(g_game->name));
     ImGui::TextWrapped(tr("Partida guardada: %s"), g_save_path.c_str());
-    // the game reads its language from the DS's settings when it starts
+    // the game reads its language from the DS's settings when it starts; a language pack
+    // (langpack.h) puts its texts in place of those of one of them
     {
-        std::string auto_label = trf("El del ordenador (%s)", language_name(system_language()));
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        const LangPack *auto_pack = langpack_auto();
+        std::string auto_label =
+            trf("El del ordenador (%s)", auto_pack ? auto_pack->name.c_str() : language_name(system_language()));
+        const LangPack *chosen = c.language_pack.empty() ? nullptr : langpack_find(c.language_pack);
         bool have = c.language != kLangAuto && (game_languages() & (1u << c.language));   // else the computer's
-        if (ImGui::BeginCombo(tr("Idioma del juego"), have ? language_name(c.language) : auto_label.c_str())) {
+        std::string current = chosen && langpack_usable(*chosen) ? chosen->name
+                              : have                              ? std::string(language_name(c.language))
+                                                                  : auto_label;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        if (ImGui::BeginCombo(tr("Idioma del juego"), current.c_str())) {
             for (int l = kLangAuto; l <= kLangSpanish; l++) {
                 if (l != kLangAuto && !(game_languages() & (1u << l))) continue;
-                if (ImGui::Selectable(l == kLangAuto ? auto_label.c_str() : language_name(l), c.language == l) &&
-                    c.language != l) {
+                bool sel = c.language_pack.empty() && c.language == l;
+                if (ImGui::Selectable(l == kLangAuto ? auto_label.c_str() : language_name(l), sel) && !sel) {
                     c.language = l;
+                    c.language_pack.clear();
+                    g_files_changed = true;
+                    config_save();
+                }
+            }
+            for (const LangPack &p : langpacks()) {
+                if (!langpack_usable(p)) continue;
+                bool sel = c.language_pack == p.id;
+                if (ImGui::Selectable(p.name.c_str(), sel) && !sel) {
+                    c.language_pack = p.id;
                     g_files_changed = true;
                     config_save();
                 }
             }
             ImGui::EndCombo();
         }
-        help_marker(tr("El idioma de los textos del juego, entre los que trae tu versión: la europea, inglés, "
-                       "francés, alemán, italiano y español; la de Estados Unidos, inglés, francés y español. Se "
-                       "aplica al reiniciar. La partida guardada sirve en cualquiera de ellos."));
+        help_marker(tr("El idioma de los textos del juego: los que trae tu versión (la europea, inglés, francés, "
+                       "alemán, italiano y español; la de Estados Unidos, inglés, francés y español) y los "
+                       "paquetes de idioma de la carpeta 'idiomas'. Se aplica al reiniciar. La partida guardada "
+                       "sirve en cualquiera de ellos."));
         ui_language_combo();
         help_marker(tr("El idioma de este menú, de la pantalla de inicio y de los avisos del port. Cambia al "
                        "momento."));

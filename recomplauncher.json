@@ -31,16 +31,17 @@
   "settings": [
     {
       "id": "language", "label": "Game Language", "group": "Language",
-      "help": "The language of the game's text. Your computer's picks it from your system, or English. The US release has only English, French and Spanish: with it, German and Italian fall back to Your computer's.",
+      "help": "The language of the game's text. Your computer's picks it from your system, or English. The US release has only English, French and Spanish: with it, German and Italian fall back to Your computer's. Português needs its language pack, a folder 'pt' in the Language Packs folder; without it the game stays in Spanish.",
       "choices": [
-        { "label": "Your computer's", "set": { "language": "0" } },
-        { "label": "English", "set": { "language": "1" } },
-        { "label": "Français", "set": { "language": "2" } },
-        { "label": "Deutsch", "set": { "language": "3" } },
-        { "label": "Italiano", "set": { "language": "4" } },
-        { "label": "Español", "set": { "language": "5" } }
+        { "label": "Your computer's", "set": { "language": "0", "language_pack": "" } },
+        { "label": "English", "set": { "language": "1", "language_pack": "" } },
+        { "label": "Français", "set": { "language": "2", "language_pack": "" } },
+        { "label": "Deutsch", "set": { "language": "3", "language_pack": "" } },
+        { "label": "Italiano", "set": { "language": "4", "language_pack": "" } },
+        { "label": "Español", "set": { "language": "5", "language_pack": "" } },
+        { "label": "Português (language pack)", "set": { "language": "5", "language_pack": "pt" } }
       ],
-      "defaults": { "language": "0" }
+      "defaults": { "language": "0", "language_pack": "" }
     },
     {
       "id": "menu_language", "label": "Menu Language", "group": "Language",
@@ -212,14 +213,16 @@
   "folders": {
     "logs": [{ "path": "{data}" }],
     "mods": [{ "path": "{data}/texturas" }],
+    "languages": [{ "path": "{data}/idiomas" }],
     "screenshots": [{ "path": "{data}/capturas" }]
   },
   "actions": [
     { "id": "mods", "label": "Open Texture Packs Folder", "help": "HD texture packs go here, in any subfolder.", "open": "mods" },
+    { "id": "languages", "label": "Open Language Packs Folder", "help": "Language packs go here, a folder each (idiomas/pt for Português). Then pick the language in Game Language or in the game's F1 menu.", "open": "languages" },
     { "id": "screenshots", "label": "Open Screenshots Folder", "help": "F12 takes a screenshot.", "open": "screenshots" }
   ],
   "exit_codes": {
-    "20": "This isn't the European Spirit Tracks ROM (game code BKIP), the only one this port runs. Pick your copy again on the game's page.",
+    "20": "This ROM can't be used: the port runs the original European (game code BKIP) and US (BKIE) releases of Spirit Tracks. Pick your copy again on the game's page.",
     "21": "The ROM couldn't be read. Pick your copy again on the game's page.",
     "22": "The game couldn't open its window. It needs a graphics card with OpenGL 3.3 or newer and up-to-date drivers; spirit-tracks.log has the details.",
     "23": "The ROM was refused while loading. Pick your copy again on the game's page."

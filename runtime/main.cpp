@@ -31,6 +31,7 @@
 #include "SPI_Firmware.h"
 #include "config.h"
 #include "i18n.h"
+#include "langpack.h"
 #include "machine.h"
 #include "ui.h"
 #include "version.h"
@@ -230,9 +231,33 @@ int main(int argc, char **argv) {
     fprintf(stderr, "[rt] ROM %s\n[rt] save %s%s\n", rom_path.c_str(), rt::g_save_path.c_str(),
             save ? "" : " (new)");
 
+    // a language pack: its texts in place of those of one of the game's languages
+    if (const rt::LangPack *pack = rt::langpack_active()) {
+        std::string why;
+        std::vector<std::string> notes;
+        if (rt::langpack_apply(*pack, rom, rom_len, why, notes)) {
+            rt::langpack_notice() = notes.empty() ? rt::trf("Paquete de idioma: %s", pack->name.c_str())
+                                                  : rt::trf("Paquete de idioma: %s (%d avisos en spirit-tracks.log)",
+                                                            pack->name.c_str(), (int)notes.size());
+        } else {
+            rt::langpack_failed();
+            rt::langpack_notice() = rt::trf("No se pudo usar el paquete de idioma «%s»: %s", pack->name.c_str(), why.c_str());
+        }
+        for (const std::string &n : notes) fprintf(stderr, "[rt] language pack %s: %s\n", pack->id.c_str(), n.c_str());
+    } else if (!rt::g_cfg.language_pack.empty()) {
+        const rt::LangPack *p = rt::langpack_find(rt::g_cfg.language_pack);
+        rt::langpack_notice() = p ? rt::trf("El paquete de idioma «%s» se basa en un idioma que tu versión del juego no trae (%s).",
+                                            p->name.c_str(), rt::language_name(p->base))
+                                  : rt::trf("No está el paquete de idioma «%s» (en la carpeta idiomas).",
+                                            rt::g_cfg.language_pack.c_str());
+    }
+    if (!rt::langpack_notice().empty()) fprintf(stderr, "[rt] %s\n", rt::langpack_notice().c_str());
+
     // the game shows its text in the DS's system language
     int lang = rt::game_language();
-    fprintf(stderr, "[rt] language %s%s\n", rt::language_name(lang), rt::g_cfg.language == rt::kLangAuto ? " (the computer's)" : "");
+    const rt::LangPack *pack = rt::langpack_active();
+    fprintf(stderr, "[rt] language %s%s%s%s\n", rt::language_name(lang), pack ? " with the language pack " : "",
+            pack ? pack->id.c_str() : "", !pack && rt::g_cfg.language == rt::kLangAuto ? " (the computer's)" : "");
     NDSArgs args;
     args.JIT = std::nullopt;
     for (auto &ud : args.Firmware.GetUserData()) {

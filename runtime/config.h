@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace rt {
 
@@ -167,6 +168,8 @@ const char *action_label(int action);   // Spanish name shown in the menu
 uint32_t game_languages();          // the version being played's: bit n for language n (dispatch.cpp)
 const char *game_version_id();      // "eur", "usa"
 bool game_is_reference();           // the European version, the one the others are made from
+// the computer's languages, best first, as lower-case codes ("es", "pt")
+const std::vector<std::string> &preferred_languages();
 int system_language();             // the computer's, if the game has it, else English
 int game_language();               // the language to start the game in, never kLangAuto
 const char *language_name(int lang);   // in that language: "English", "Español"...

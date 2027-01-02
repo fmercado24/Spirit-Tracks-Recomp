@@ -66,6 +66,7 @@
 #include "config.h"
 #include "coop.h"
 #include "i18n.h"
+#include "langpack.h"
 #include "machine.h"
 #include "netsync.h"
 #include "padtouch.h"
@@ -1419,6 +1420,7 @@ void frontend_frame(Machine &m) {
     push_audio(m);
     handle_events();
     if (g_menu_at && g_frame + 1 == g_menu_at) menu_set_open(true);
+    if (g_frame == 120 && !langpack_notice().empty()) osd_message("%s", langpack_notice().c_str());
     if (menu_is_open()) run_menu(m);
     wait_for_focus(m);
 

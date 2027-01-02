@@ -1561,15 +1561,6 @@ T("Idioma del juego",
   "Game language",
   "Idioma do jogo")
 
-T("El idioma de los textos del juego, entre los que trae tu versión: la europea, inglés, francés, alemán, italiano y "
-  "español; la de Estados Unidos, inglés, francés y español. Se aplica al reiniciar. La partida guardada sirve en "
-  "cualquiera de ellos.",
-  "The language of the game's text, among those your version has: the European one, English, French, German, Italian "
-  "and Spanish; the US one, English, French and Spanish. Applies on restart. The save works in any of them.",
-  "O idioma dos textos do jogo, entre os que a sua versão tem: a europeia, inglês, francês, alemão, italiano e "
-  "espanhol; a dos Estados Unidos, inglês, francês e espanhol. Aplica-se ao reiniciar. O save serve em qualquer um "
-  "deles.")
-
 T("El idioma de este menú, de la pantalla de inicio y de los avisos del port. Cambia al momento.",
   "The language of this menu, the start screen and the port's messages. Changes instantly.",
   "O idioma deste menu, da tela inicial e dos avisos do port. Muda na hora.")
@@ -2058,3 +2049,45 @@ T("No se pudo cargar sl.interposer.dll.",
 T("sl.interposer.dll no es la versión esperada.",
   "sl.interposer.dll is not the expected version.",
   "sl.interposer.dll não é a versão esperada.")
+
+T("No se puede leer la lista de archivos de la ROM.",
+  "The ROM's file list can't be read.",
+  "Não é possível ler a lista de arquivos da ROM.")
+
+T("El paquete no tiene ningún texto que se pueda usar.",
+  "The pack has no text that can be used.",
+  "O pacote não tem nenhum texto que possa ser usado.")
+
+T("El paquete no cabe en el cartucho.",
+  "The pack doesn't fit in the cartridge.",
+  "O pacote não cabe no cartucho.")
+
+T("Paquete de idioma: %s",
+  "Language pack: %s",
+  "Pacote de idioma: %s")
+
+T("Paquete de idioma: %s (%d avisos en spirit-tracks.log)",
+  "Language pack: %s (%d warnings in spirit-tracks.log)",
+  "Pacote de idioma: %s (%d avisos em spirit-tracks.log)")
+
+T("No se pudo usar el paquete de idioma «%s»: %s",
+  "Could not use the language pack \"%s\": %s",
+  "Não foi possível usar o pacote de idioma \"%s\": %s")
+
+T("El paquete de idioma «%s» se basa en un idioma que tu versión del juego no trae (%s).",
+  "The language pack \"%s\" is built on a language your version of the game doesn't have (%s).",
+  "O pacote de idioma \"%s\" se baseia em um idioma que a sua versão do jogo não tem (%s).")
+
+T("No está el paquete de idioma «%s» (en la carpeta idiomas).",
+  "The language pack \"%s\" isn't there (in the idiomas folder).",
+  "O pacote de idioma \"%s\" não está lá (na pasta idiomas).")
+
+T("El idioma de los textos del juego: los que trae tu versión (la europea, inglés, francés, alemán, italiano y "
+  "español; la de Estados Unidos, inglés, francés y español) y los paquetes de idioma de la carpeta 'idiomas'. Se "
+  "aplica al reiniciar. La partida guardada sirve en cualquiera de ellos.",
+  "The language of the game's text: those your version has (the European one, English, French, German, Italian and "
+  "Spanish; the US one, English, French and Spanish) and the language packs in the 'idiomas' folder. Applies on "
+  "restart. The save works in any of them.",
+  "O idioma dos textos do jogo: os que a sua versão tem (a europeia, inglês, francês, alemão, italiano e espanhol; a "
+  "dos Estados Unidos, inglês, francês e espanhol) e os pacotes de idioma da pasta 'idiomas'. Aplica-se ao "
+  "reiniciar. O save serve em qualquer um deles.")
