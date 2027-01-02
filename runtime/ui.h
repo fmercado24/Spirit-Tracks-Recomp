@@ -28,8 +28,17 @@ void menu_debug_scroll_to_end();       // ...or the end of this one (seen from t
 
 // overlays drawn on top of the game
 void osd_message(const char *fmt, ...);
+// What the gamepad-style controls point at (padtouch.h), in touch screen pixels: an item's
+// aim and the way it takes from Link (kind 1), the answer chosen (kind 2).
+struct UiMarker {
+    int kind = 0;
+    float x = 0, y = 0;
+    int path_n = 0;
+    const float *path = nullptr;   // x, y pairs
+};
 // frame_gen: frames shown per game frame with DLSS Frame Generation (0 = off)
-void ui_draw_overlays(float fps, bool show_fps, const float *cursor /* DS x, y or null */, float frame_gen = 0);
+void ui_draw_overlays(float fps, bool show_fps, const float *cursor /* DS x, y or null */, float frame_gen = 0,
+                      const UiMarker *marker = nullptr);
 bool ui_overlays_active();
 void ui_draw_progress(const char *title, int current, int count);
 
@@ -53,6 +62,7 @@ float frontend_fps();
 bool frontend_gpu_ms(float &ms, int &scale);   // graphics card time per frame while playing, at that scale
 void frontend_set_fullscreen(bool on);
 void frontend_apply_audio();
+void frontend_apply_touchpad();         // the gamepad's touchpad setting changed
 void frontend_reset_auto_limit();        // forget the automatic resolution's speed limit
 double frontend_display_hz();            // refresh rate of the window's display
 // DLSS Frame Generation: why it is not running now, "" when it can ("60 Hz screen"...)

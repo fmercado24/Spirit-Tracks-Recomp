@@ -31,6 +31,8 @@ enum Action : int {
     kActMoveUp, kActMoveDown, kActMoveLeft, kActMoveRight,   // move Link (keys / buttons);
                                                              // the train: the gear and fork levers
     kActWalk,         // hold: walk instead of run (keys)
+    kActItem,         // the item in Link's hand: held, the DS R (the item out) and the stick
+                      // aims it; let go, it is used there (elsewhere: the DS R)
     kActCount
 };
 constexpr int kDsButtons = 12;
@@ -50,7 +52,12 @@ enum LeftStickKind : int { kStickMove = 0, kStickDpad = 1, kStickOff = 2 };
 // The languages of the European game, by their code in the DS's settings (firmware).
 enum Language : int { kLangAuto = 0, kLangEnglish = 1, kLangFrench = 2, kLangGerman = 3, kLangItalian = 4, kLangSpanish = 5 };
 
-constexpr int kConfigVersion = 2;   // 2: gamepad-style controls (bindings reset once)
+// 2: gamepad-style controls (bindings reset once); 3: the item button takes the DS R's
+constexpr int kConfigVersion = 3;
+
+// A DualSense's or DualShock 4's touchpad: off, the finger touches the DS's touch screen
+// where it is on the pad, or the finger moves the pointer and pressing the pad touches.
+enum TouchpadKind : int { kTouchpadOff = 0, kTouchpadDirect = 1, kTouchpadClick = 2 };
 
 struct Config {
     // graphics
@@ -117,6 +124,7 @@ struct Config {
     int left_stick = kStickMove;
     bool right_stick_cursor = true;   // right stick moves a stylus cursor on the bottom screen
     bool sword_target = true;      // gamepad style: the sword button cuts at the nearest enemy
+    int touchpad = kTouchpadDirect;   // DualSense / DualShock 4 touchpad as the touch screen
     // per stick, 0 = left, 1 = right: sensitivity (percent: how much a tilt counts; the
     // left one runs sooner, the right one moves the cursor faster) and dead zone (percent of
     // the stick's travel that does nothing)

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace rt {
@@ -44,8 +45,8 @@ void config_default_controls(Config &c) {
 
     if (c.control_style == kControlPad) {
         // Buttons by position, Nintendo layout: right = action, left = sword, bottom =
-        // roll, top = take out the item (the DS R button). The shoulders open the
-        // menu bar (DS Y) and the map (DS B). Keyboard: the same positions.
+        // roll, top = the item (aimed while held). The shoulders open the menu bar (DS Y)
+        // and the map (DS B). Keyboard: the same positions.
         c.key[kActMoveUp] = SDL_SCANCODE_UP;
         c.key[kActMoveDown] = SDL_SCANCODE_DOWN;
         c.key[kActMoveLeft] = SDL_SCANCODE_LEFT;
@@ -54,7 +55,7 @@ void config_default_controls(Config &c) {
         c.key[kActTalk] = SDL_SCANCODE_X;
         c.key[kActRoll] = SDL_SCANCODE_Z;
         c.key[kActSword] = SDL_SCANCODE_A;
-        c.key[kActR] = SDL_SCANCODE_S;
+        c.key[kActItem] = SDL_SCANCODE_S;
         c.key[kActY] = SDL_SCANCODE_Q;
         c.key[kActB] = SDL_SCANCODE_W;
         c.key[kActUp] = SDL_SCANCODE_I;
@@ -64,7 +65,7 @@ void config_default_controls(Config &c) {
         c.pad[kActTalk] = SDL_GAMEPAD_BUTTON_EAST;
         c.pad[kActRoll] = SDL_GAMEPAD_BUTTON_SOUTH;
         c.pad[kActSword] = SDL_GAMEPAD_BUTTON_WEST;
-        c.pad[kActR] = SDL_GAMEPAD_BUTTON_NORTH;
+        c.pad[kActItem] = SDL_GAMEPAD_BUTTON_NORTH;
         c.pad[kActY] = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
         c.pad[kActB] = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
         c.pad[kActSelect] = SDL_GAMEPAD_BUTTON_BACK;
@@ -102,7 +103,7 @@ const char *action_label(int a) {
         "Acción: hablar, mirar, coger, lanzar", "Espada / cañón del tren",
         "Voltereta / silbato del tren",
         "Mover a Link: arriba", "Mover a Link: abajo", "Mover a Link: izquierda", "Mover a Link: derecha",
-        "Caminar (mantener)",
+        "Caminar (mantener)", "Usar objeto (mantener: apuntar, soltar: usar)",
     };
     return (a >= 0 && a < kActCount) ? names[a] : "?";
 }
@@ -185,7 +186,7 @@ const char *action_id(int a) {
     static const char *ids[kActCount] = {
         "a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "x", "y",
         "blow", "touch", "fast", "swap", "screenshot", "fullscreen",
-        "talk", "sword", "roll", "move_up", "move_down", "move_left", "move_right", "walk",
+        "talk", "sword", "roll", "move_up", "move_down", "move_left", "move_right", "walk", "item",
     };
     return ids[a];
 }
@@ -250,6 +251,7 @@ std::vector<Field> fields(Config &c) {
         {"left_stick", &c.left_stick, nullptr, nullptr},
         {"right_stick_cursor", nullptr, &c.right_stick_cursor, nullptr},
         {"sword_lock_on", nullptr, &c.sword_target, nullptr},
+        {"touchpad", &c.touchpad, nullptr, nullptr},
         {"left_stick_sensitivity", &c.stick_sensitivity[0], nullptr, nullptr},
         {"right_stick_sensitivity", &c.stick_sensitivity[1], nullptr, nullptr},
         {"left_stick_deadzone", &c.stick_deadzone[0], nullptr, nullptr},
@@ -281,6 +283,7 @@ void sanitize(Config &c) {
     c.link_speed = clampi(c.link_speed, 100, 200);
     c.left_stick = clampi(c.left_stick, 0, 2);
     c.control_style = clampi(c.control_style, 0, 1);
+    c.touchpad = clampi(c.touchpad, kTouchpadOff, kTouchpadClick);
     c.language = clampi(c.language, kLangAuto, kLangSpanish);
     for (int i = 0; i < 2; i++) {
         c.stick_sensitivity[i] = clampi(c.stick_sensitivity[i], 50, 200);
@@ -337,6 +340,16 @@ void config_load() {
         // version 2 brought the gamepad-style controls: start them with their own bindings
         c.control_style = kControlPad;
         config_default_controls(c);
+    } else if (c.version < 3) {
+        // version 3: the item button, where the DS R was (aimed and used from there); the
+        // touch screen style has none
+        bool pad = c.control_style == kControlPad;
+        c.pad[kActItem] = pad ? c.pad[kActR] : kPadNone;
+        c.key[kActItem] = pad ? c.key[kActR] : 0;
+        if (pad) {
+            c.pad[kActR] = kPadNone;
+            c.key[kActR] = 0;
+        }
     }
     c.version = kConfigVersion;
     sanitize(c);

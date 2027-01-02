@@ -14,6 +14,20 @@
 //           Esgrimidorium of the great spin, three circles in a row (great spin attack)
 //   roll    a quick double tap towards where he goes
 //
+// With an item (the item button: the DS R held while it is, so the item is out and Link
+// stands), aimed from Link with the left stick, used when the button is let go (or with the
+// sword button while it is held, to keep it out):
+//   Bow, Bombs   a tap where it aims (an arrow shot there, a bomb thrown there)
+//   Whip         a line drawn from Link to there
+//   Boomerang,   a line drawn from Link along the way the aim went (the Boomerang flies
+//   Sand Rod     it, the sand rises along it)
+//   Whirlwind    the stylus held there while the button is (Link faces it), then a puff
+//                into the microphone
+// Until the stick moves, it aims at the nearest enemy ahead, or just ahead of Link.
+//
+// A question: its answers are speech bubbles on the touch screen, which only a touch picks;
+// up / down choose one (the pointer shows which) and the talk button touches it.
+//
 // On the train, the cab on the touch screen (Screen/Layout/TrainM.bin; the touch zones of
 // its Handle and Whistle parts are in their .bnbl files):
 //   gear lever   (stick up / down: a notch a push, held: another every 0.4 s) at the right
@@ -43,9 +57,10 @@
 //               has taken Link this frame (talking, walking up to someone, doors, cutscenes),
 //               10 he may not move this frame (just after that, or while Zelda is steered,
 //               bit 5), 8 and 9 an item is out (R held, or readied from its icon: the stylus
-//               uses it, Link stands). Then the buttons are buttons. The other bits do not
-//               stop him: 0, 1 and 3 follow touches, 4 Zelda is with him (the Tower of
-//               Spirits), 6 and 7 her too
+//               uses it, Link stands; set 3 frames after R is pressed, cleared while the
+//               item is away, a Boomerang in flight). The other bits do not stop him: 0, 1
+//               and 3 follow touches, 4 Zelda is with him (the Tower of Spirits), 6 and 7
+//               her too
 //   0x027e0ce4  actor manager: {Actor **begin, ?, Actor **end}; an actor has its
 //               position (VecFx32) at +4, 0x1f at +0x44 if it is a person, its flags at
 //               +0x58 (bit 0 alive, 1 visible) and its profile (type) at +0x90
@@ -53,14 +68,20 @@
 //               0x02097944, which returns the part at +0x3c) with +0x3c+0x15 set: the
 //               profiles of Keese, Spinuts, ChuChus, Like Likes, ghosts, spiders... set
 //               it, soldiers and Zelda don't (an old man does, but he is a person)
-//   0x027e0ce0  the player's data; +0x2c the inventory, its item flags at +8 (bit 21:
-//               the Esgrimidorium of the great spin attack); +0x40 0x027e0478 while
+//   0x027e0ce0  the player's data; +0x2c the inventory: the item in Link's hand at +0
+//               (ItemFlag: 0 Whirlwind, 1 Boomerang, 2 Whip, 3 Bow, 4 Bombs, 5 Sand Rod;
+//               -1 none), its item flags at +8 (bit 21: the Esgrimidorium of the great
+//               spin attack); +0x40 0x027e0478 while
 //               the player is on land (null on the train and in cutscene scenes)
 //   0x027e09a0  the course table ({entry **}); 0x027e09a4 the current course ({id}):
 //               entries[id]+0x10 is its type and 0x020b21c4[type] its kind, 0x1e for the
 //               train's courses (0x1d on land)
 //   0x0214194c  the train's gear (overlay 26, the train's): 3 full speed, 2 slow, 1 stop,
 //               0 reverse
+//   OAM         the touch screen's sprites (engine A's, or B's with the 3D above): a
+//               question's answers are rows of opaque 32x32 sprites of palette 14 (the
+//               message window behind them is semi-transparent), each with its text in
+//               palette 15 inside
 // (Layouts from the zeldaret/st decompilation: Actor.hpp, ItemManager.hpp.)
 // The game measures touches from 0.5 units above Link's feet; so does this. Touching a
 // person, even from afar, makes Link walk up to them and talk.
@@ -69,6 +90,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <vector>
 
 #include "machine.h"
 #include "padtouch.h"
@@ -85,7 +107,8 @@ constexpr uint32_t kLinkPos = 0x027e05cc;
 constexpr uint32_t kLinkAngle = 0x027e05fc;
 constexpr uint32_t kLandPlayer = 0x027e0478;
 constexpr uint32_t kLandFlags = kLandPlayer + 0x104;
-constexpr uint16_t kLinkTaken = 1 << 2 | 1 << 5 | 1 << 8 | 1 << 9 | 1 << 10;
+constexpr uint16_t kItemOut = 1 << 8 | 1 << 9;
+constexpr uint16_t kLinkTaken = 1 << 2 | 1 << 5 | kItemOut | 1 << 10;
 constexpr uint32_t kActorMgr = 0x027e0ce4;
 constexpr uint32_t kKindPerson = 0x1f;
 constexpr uint32_t kProfileDerived1Part = 0x02097944;
@@ -130,6 +153,7 @@ struct View {
     double pos[3];          // Link, 0.5 units above his feet (fx32)
     Vec2 link;              // there on the touch screen (DS pixels)
     Vec2 face;              // unit vector: where he faces, on screen
+    bool item_out;          // an item in his hand (the stylus uses it)
 };
 
 // world (fx32) -> touch screen pixels; false if behind the camera
@@ -143,17 +167,36 @@ bool project(const int32_t P[16], const int32_t C[12], const double w[3], Vec2 &
     return true;
 }
 
+// The projection and camera matrices of the 3D world. Some frames leave others there: with
+// the Whirlwind out, every other frame an orthographic projection and no camera (its aiming
+// line, drawn flat); then the last perspective ones.
+void read_camera(int32_t P[16], int32_t C[12]) {
+    static int32_t lastP[16], lastC[12];
+    static bool have;
+    for (int i = 0; i < 16; i++) P[i] = (int32_t)rd32(kProjMtx + 4 * i);
+    for (int i = 0; i < 12; i++) C[i] = (int32_t)rd32(kCameraMtx + 4 * i);
+    if (P[11] != 0) {   // perspective: w from the depth
+        memcpy(lastP, P, sizeof lastP);
+        memcpy(lastC, C, sizeof lastC);
+        have = true;
+    } else if (have) {
+        memcpy(P, lastP, sizeof lastP);
+        memcpy(C, lastC, sizeof lastC);
+    }
+}
+
 // Link on foot, under the player's control, with the 3D world on the touch screen:
-// then the gestures apply.
-bool read_view(Machine &m, View &v) {
+// then the gestures apply. item_ok: also with an item out.
+bool read_view(Machine &m, View &v, bool item_ok = false) {
     uint32_t mgr = rd32(kGameModeMgr);
     if ((mgr >> 24) != 0x02 || rd32(mgr) != kAdventureVtable) return false;
     if (m.PowerControl9 & (1 << 15)) return false;   // the 3D is on the top screen (e.g. the map below)
     uint32_t player = rd32(kPlayerData);
     if (!in_ram(player) || rd32(player + 0x40) != kLandPlayer) return false;   // the train...
-    if (rd16(kLandFlags) & kLinkTaken) return false;   // talking, a cutscene, an item out...
-    for (int i = 0; i < 16; i++) v.P[i] = (int32_t)rd32(kProjMtx + 4 * i);
-    for (int i = 0; i < 12; i++) v.C[i] = (int32_t)rd32(kCameraMtx + 4 * i);
+    uint16_t flags = rd16(kLandFlags);
+    if (flags & (item_ok ? kLinkTaken & ~kItemOut : kLinkTaken)) return false;   // talking, a cutscene...
+    v.item_out = (flags & kItemOut) != 0;
+    read_camera(v.P, v.C);
     v.pos[0] = (int32_t)rd32(kLinkPos);
     v.pos[1] = (int32_t)rd32(kLinkPos + 4) + 2048.0;
     v.pos[2] = (int32_t)rd32(kLinkPos + 8);
@@ -209,9 +252,9 @@ bool is_enemy(uint32_t a) {
     return in_ram(vt) && rd32(vt + 4) == kProfileDerived1Part && rd8(prof + 0x3c + 0x15) != 0;
 }
 
-// The enemy to attack: the nearest one on screen within 4 units, ahead of Link (dir)
+// The enemy to attack: the nearest one on screen within reach (units), ahead of Link (dir)
 // counting more than to a side, behind him only when right next to him.
-bool find_enemy(const View &v, Vec2 dir, Vec2 &at) {
+bool find_enemy(const View &v, Vec2 dir, Vec2 &at, double reach = 4.0) {
     uint32_t mgr = rd32(kActorMgr);
     if (!in_ram(mgr)) return false;
     uint32_t begin = rd32(mgr), end = rd32(mgr + 8);
@@ -224,7 +267,7 @@ bool find_enemy(const View &v, Vec2 dir, Vec2 &at) {
                           (double)(int32_t)rd32(a + 12)};
         double dx = (body[0] - v.pos[0]) / 4096.0, dz = (body[2] - v.pos[2]) / 4096.0;
         double dist = std::sqrt(dx * dx + dz * dz);
-        if (dist > 4.0 || std::fabs(body[1] - v.pos[1]) > 3.0 * 4096) continue;
+        if (dist > reach || std::fabs(body[1] - v.pos[1]) > 3.0 * 4096) continue;
         Vec2 s;
         if (!project(v.P, v.C, body, s) || s.x < 4 || s.x > 252 || s.y < 4 || s.y > 188) continue;
         float sx = s.x - v.link.x, sy = s.y - v.link.y, sl = std::sqrt(sx * sx + sy * sy);
@@ -468,8 +511,7 @@ bool cab_free(float x, float y, bool left) {
 // The cannon's target: the enemy in sight nearest to Link (on the train), within 40 units.
 bool find_target(bool left, Vec2 &at) {
     int32_t P[16], C[12];
-    for (int i = 0; i < 16; i++) P[i] = (int32_t)rd32(kProjMtx + 4 * i);
-    for (int i = 0; i < 12; i++) C[i] = (int32_t)rd32(kCameraMtx + 4 * i);
+    read_camera(P, C);
     double me[3] = {(double)(int32_t)rd32(kLinkPos), (double)(int32_t)rd32(kLinkPos + 4),
                     (double)(int32_t)rd32(kLinkPos + 8)};
     uint32_t mgr = rd32(kActorMgr);
@@ -653,51 +695,355 @@ Pt foot_frame(const View &v, const PadInput &in, bool talk, bool sword, bool swo
     return p;
 }
 
+// ---- items ----
+
+enum Item { kWhirlwind, kBoomerang, kWhip, kBow, kBombs, kSandRod };
+
+// The item in Link's hand (-1: none).
+int equipped_item() {
+    uint32_t player = rd32(kPlayerData);
+    if (!in_ram(player)) return -1;
+    uint32_t inv = rd32(player + 0x2c);
+    if (!in_ram(inv)) return -1;
+    int32_t it = (int32_t)rd32(inv);
+    return it >= kWhirlwind && it <= kSandRod ? it : -1;
+}
+
+constexpr float kAimReach = 104;   // px from Link with the stick pushed all the way
+constexpr int kTrailMax = 40;
+
+struct ItemUse {
+    bool on = false;         // an item is being aimed (its button pressed, or it was readied
+    bool external = false;   // ...some other way: its icon touched; then the sword uses it)
+    bool armed = false;      // the button is held: let go, the item is used
+    bool aimed = false;      // the stick has moved the aim since the press
+    int item = -1;
+    int frames = 0;          // since the press
+    int out = 0;             // frames the item has been out (the game's flags)
+    bool fire = false;       // to be used as soon as it is out
+    int fire_wait = 0;
+    int blow = 0;            // frames left to blow (the Whirlwind)
+    int tail = 0;            // frames the DS R stays held after the last gesture
+    Vec2 off = {0, 48};      // the aim, from Link
+    Vec2 link = {128, 96};   // Link on the screen, last seen
+    std::vector<Vec2> trail;   // the aim's way since the press (the Boomerang, the Sand Rod)
+};
+ItemUse g_item;
+
+Vec2 on_screen(Vec2 p) { return {std::clamp(p.x, 2.0f, 253.0f), std::clamp(p.y, 2.0f, 189.0f)}; }
+
+// the stylus put on Link and drawn through pts, about 8 px a frame, then lifted (the
+// Boomerang's way, the Whip's line, the Sand Rod's trail)
+void stroke(Vec2 from, const std::vector<Vec2> &pts) {
+    begin_gesture();
+    add(from.x, from.y, 4);
+    Vec2 p = from;
+    for (Vec2 q : pts) {
+        float d = std::hypot(q.x - p.x, q.y - p.y);
+        int n = std::max(1, (int)std::ceil(d / 8.0f));
+        for (int i = 1; i <= n; i++) add(p.x + (q.x - p.x) * i / n, p.y + (q.y - p.y) * i / n);
+        p = q;
+    }
+    add(p.x, p.y, 2);
+    lift();
+}
+
+// The way the item takes from Link: the aim's trail for the Boomerang and the Sand Rod,
+// else straight to the aim. The aim itself is kept off the top corners, where the item's
+// button is (a tap there puts the item away).
+std::vector<Vec2> item_path(const ItemUse &u) {
+    std::vector<Vec2> pts;
+    if (u.item == kBoomerang || u.item == kSandRod)
+        for (Vec2 t : u.trail) pts.push_back(on_screen({u.link.x + t.x, u.link.y + t.y}));
+    Vec2 off = u.off;
+    for (int i = 0; i < 20; i++) {
+        Vec2 at = on_screen({u.link.x + off.x, u.link.y + off.y});
+        if (at.y > 58 || (at.x > 52 && at.x < 203)) break;
+        off = {off.x * 0.9f, off.y * 0.9f};
+    }
+    pts.push_back(on_screen({u.link.x + off.x, u.link.y + off.y}));
+    return pts;
+}
+
+// Start aiming: the DS R is pressed (held by the button) and the item comes out in 3 frames.
+void item_start(const View &v, bool external) {
+    g_item = ItemUse();
+    ItemUse &u = g_item;
+    u.on = true;
+    u.external = external;
+    u.armed = !external;
+    u.item = equipped_item();
+    u.link = v.link;
+    u.off = {v.face.x * 48, v.face.y * 48};
+}
+
+Pt item_frame(const View &v, bool land, const PadInput &in, bool item_up, bool sword, bool roll, PadOutput &out) {
+    ItemUse &u = g_item;
+    u.frames++;
+    if (land) u.link = v.link;
+    u.out = land && v.item_out ? u.out + 1 : 0;
+    if (u.item < 0) u.item = equipped_item();
+
+    // the aim: where the stick points (all the way: kAimReach px), kept when it is let go;
+    // until it moves, the nearest enemy ahead, else just ahead of Link
+    float mag = std::sqrt(in.move_x * in.move_x + in.move_y * in.move_y);
+    if (mag > 0.15f) {
+        float r = std::max(20.0f, kAimReach * std::min(1.0f, mag));
+        u.off = {in.move_x / mag * r, in.move_y / mag * r};
+        u.aimed = true;
+    } else if (!u.aimed && land) {
+        Vec2 at;
+        if (find_enemy(v, v.face, at, 9.0)) u.off = {at.x - v.link.x, at.y - v.link.y};
+        else u.off = {v.face.x * 48, v.face.y * 48};
+    }
+    if ((u.item == kBoomerang || u.item == kSandRod) && (u.armed || u.external) && u.aimed && !u.fire) {
+        Vec2 last = u.trail.empty() ? Vec2{0, 0} : u.trail.back();
+        if (std::hypot(u.off.x - last.x, u.off.y - last.y) > 6 && (int)u.trail.size() < kTrailMax) u.trail.push_back(u.off);
+    }
+
+    if (roll && (u.armed || u.external) && !u.fire) {   // the roll button: put it away unused
+        u.armed = false;
+        u.external = false;
+        u.trail.clear();
+    }
+    if (u.armed && item_up) {   // let go: use it
+        u.armed = false;
+        u.fire = true;
+    } else if ((u.armed || u.external) && sword && !u.fire) {   // the sword button: use it, keep aiming
+        u.fire = true;
+    }
+
+    // use it once it is out and nothing else is going on
+    if (u.fire && g_gesture.empty() && u.blow == 0) {
+        if (u.out >= 1) {
+            u.fire = false;
+            u.fire_wait = 0;
+            std::vector<Vec2> pts = item_path(u);
+            Vec2 at = pts.back();
+            switch (u.item) {
+            case kWhirlwind: u.blow = 45; break;
+            case kWhip:
+            case kBoomerang:
+            case kSandRod: stroke(u.link, pts); break;
+            default: tap(at); break;   // the Bow, Bombs
+            }
+            u.trail.clear();
+        } else if (++u.fire_wait > 20) {   // it did not come out (none here, in water...)
+            u.fire = false;
+        }
+    }
+
+    // the pointer at the aim, with the way from Link
+    if (u.armed || u.external || u.fire) {
+        std::vector<Vec2> pts = item_path(u);
+        out.marker = true;
+        out.mx = pts.back().x;
+        out.my = pts.back().y;
+        out.path[0] = u.link.x;
+        out.path[1] = u.link.y;
+        out.path_n = 1;
+        for (Vec2 q : pts)
+            if (out.path_n < 48) {
+                out.path[2 * out.path_n] = q.x;
+                out.path[2 * out.path_n + 1] = q.y;
+                out.path_n++;
+            }
+    }
+
+    bool busy = !g_gesture.empty() || u.blow > 0 || u.fire;
+    u.tail = busy ? 8 : std::max(u.tail - 1, 0);
+    out.hold_r = !u.external && (u.armed || busy || u.tail > 0);
+    if (!u.external && !u.armed && !busy && u.tail == 0) u.on = false;   // done: R let go
+    if (u.external && !v.item_out && !busy) u.on = false;
+
+    Pt p = kUp;
+    if (!g_gesture.empty()) {
+        p = g_gesture.front();
+        g_gesture.pop_front();
+    } else if (u.item == kWhirlwind && (u.armed || u.blow > 0) && u.out >= 2 && (g_touched || g_up >= kSettle)) {
+        // the Whirlwind: the stylus held at the aim (Link faces it), then a puff of air
+        Vec2 at = on_screen({u.link.x + u.off.x, u.link.y + u.off.y});
+        p = clamp_pt(at.x, at.y);
+        if (u.blow > 0) {
+            out.blow = true;
+            u.blow--;
+        }
+    }
+    return p;
+}
+
+// ---- answers ----
+
+struct Answer {
+    float x0, x1, y;   // the bubble's left and right ends, its text's middle
+};
+
+// The answers to a question on the touch screen, top to bottom.
+int find_answers(Machine &m, Answer *ans, int max) {
+    const uint8_t *oam = &m.GPU.OAM[(m.PowerControl9 & (1 << 15)) ? 0x400 : 0];
+    struct Row {
+        int y, x0, x1, n, text;
+    } rows[12];
+    int nr = 0;
+    struct Text {
+        int x, y;
+    } text[64];
+    int nt = 0;
+    for (int i = 0; i < 128; i++) {
+        const uint8_t *o = oam + i * 8;
+        int a0 = o[0] | o[1] << 8, a1 = o[2] | o[3] << 8, a2 = o[4] | o[5] << 8;
+        if ((a0 & 0x300) != 0) continue;   // hidden, or rotated / scaled
+        int y = a0 & 0xFF, x = a1 & 0x1FF, pal = a2 >> 12;
+        if (x >= 256) x -= 512;
+        if (y >= 192) continue;
+        if (pal == 15 && nt < 64) text[nt++] = {x, y};
+        if (pal != 14 || ((a0 >> 10) & 3) != 0 || (a0 >> 14) != 0 || (a1 >> 14) != 2) continue;   // opaque 32x32
+        int r = 0;
+        while (r < nr && rows[r].y != y) r++;
+        if (r == nr) {
+            if (nr == 12) continue;
+            rows[nr++] = {y, x, x, 0, 0};
+        }
+        rows[r].x0 = std::min(rows[r].x0, x);
+        rows[r].x1 = std::max(rows[r].x1, x + 32);
+        rows[r].n++;
+    }
+    int n = 0;
+    for (int r = 0; r < nr; r++) {
+        Row &w = rows[r];
+        if (w.n < 2 || w.x1 - w.x0 < 56) continue;
+        for (int t = 0; t < nt; t++)
+            if (text[t].y >= w.y && text[t].y <= w.y + 12 && text[t].x >= w.x0 && text[t].x < w.x1) w.text++;
+        if (w.text == 0) continue;
+        if (n < max) ans[n++] = {(float)w.x0, (float)w.x1, (float)w.y + 11};
+    }
+    std::sort(ans, ans + n, [](const Answer &a, const Answer &b) { return a.y < b.y; });
+    for (int i = 1; i < n; i++)   // rows that overlap (a window of two rows): not answers
+        if (ans[i].y - ans[i - 1].y < 20) return 0;
+    return n;
+}
+
+struct Choice {
+    int sel = 0;
+    int ydir = 0;   // the stick up (-1) / down (1)
+    bool prev_up = false, prev_down = false;
+};
+Choice g_choice;
+
+Pt answer_frame(const Answer *ans, int n, const PadInput &in, bool talk, PadOutput &out) {
+    Choice &c = g_choice;
+    int ydir = in.move_y < -0.5f ? -1 : in.move_y > 0.5f ? 1 : std::fabs(in.move_y) < 0.3f ? 0 : c.ydir;
+    int step = 0;
+    if (ydir != c.ydir) {
+        c.ydir = ydir;
+        step += ydir;
+    }
+    if (in.up && !c.prev_up) step--;
+    if (in.down && !c.prev_down) step++;
+    c.prev_up = in.up;
+    c.prev_down = in.down;
+    if (g_gesture.empty()) c.sel = ((c.sel + step) % n + n) % n;
+    c.sel = std::min(c.sel, n - 1);
+    const Answer &a = ans[c.sel];
+    if (talk && g_gesture.empty()) {
+        tap({(a.x0 + a.x1) / 2, a.y});
+        out.talk_used = true;
+    }
+    out.marker = true;
+    out.mx = a.x0 + 4;
+    out.my = a.y;
+    Pt p = kUp;
+    if (!g_gesture.empty()) {
+        p = g_gesture.front();
+        g_gesture.pop_front();
+    }
+    return p;
+}
+
 }  // namespace
 
 bool padtouch_camera() { return g_camera; }
 
 bool padtouch_on_foot(Machine &m) {
     View v;
-    return read_view(m, v);
+    return read_view(m, v, true);
 }
 
-bool padtouch_frame(Machine &m, const PadInput &in, bool stylus_busy, int &x, int &y, PadMode &mode) {
+void padtouch_frame(Machine &m, const PadInput &in, bool stylus_busy, PadOutput &out) {
     static PadMode last = kPadOff;
+    static bool prev_item;
+    static int own_ago = 100;   // frames since the item button last had an item out
+    static Answer ans[6];       // the last answers seen (a tap on one ends after they go)
+    static int shown;
+    out = PadOutput();
     View v;
     Cab cab;
-    mode = read_view(m, v) ? kPadFoot : train_view(m) ? kPadTrain : kPadOff;
+    Answer now[6];
+    int na = find_answers(m, now, 6);
+    if (na >= 2) {
+        std::copy(now, now + na, ans);
+        shown = na;
+    }
+    bool land = read_view(m, v, true);
+    bool talk = in.talk && !g_prev_talk, sword = in.sword && !g_prev_sword, roll = in.roll && !g_prev_roll;
+    bool sword_up = !in.sword && g_prev_sword;
+    bool item_dn = in.item && !prev_item, item_up = !in.item && prev_item;
+    g_prev_talk = in.talk;
+    g_prev_sword = in.sword;
+    g_prev_roll = in.roll;
+    prev_item = in.item;
+    g_sword_held = in.sword ? g_sword_held + 1 : 0;
+
+    // the item button on foot: aim the item in Link's hand (none: the DS R as it is)
+    if (item_dn && land && !v.item_out && !g_item.on && na < 2 && !stylus_busy && equipped_item() >= 0)
+        item_start(v, false);
+    own_ago = g_item.on && !g_item.external ? 0 : own_ago + 1;
+    if (land && v.item_out && !g_item.on && !stylus_busy && own_ago > 15) item_start(v, true);   // readied from its icon
+    PadMode mode = na >= 2 ? kPadAnswer
+                 : land && g_item.on ? kPadItem
+                 : land && !v.item_out ? kPadFoot
+                 : train_view(m) ? kPadTrain : kPadOff;
     if (mode == kPadTrain) {
         cab = read_cab(m);
         if (!cab.lever) mode = kPadOff;   // the menu bar, a question over the lever...
     }
+    // a tap on an answer, an item being used: finished in the mode they started in
+    if ((last == kPadAnswer || last == kPadItem) && !stylus_busy &&
+        (!g_gesture.empty() || (last == kPadItem && g_item.on && (g_item.blow > 0 || g_item.fire))))
+        mode = last;
     g_camera = mode == kPadTrain && !cab.message;
-    bool talk = in.talk && !g_prev_talk, sword = in.sword && !g_prev_sword, roll = in.roll && !g_prev_roll;
-    bool sword_up = !in.sword && g_prev_sword;
-    g_prev_talk = in.talk;
-    g_prev_sword = in.sword;
-    g_prev_roll = in.roll;
-    g_sword_held = in.sword ? g_sword_held + 1 : 0;
 
     if (mode != last || mode == kPadOff || stylus_busy) {   // nothing to do, or the mouse / cursor has the stylus
         g_gesture.clear();
         g_spin_armed = g_great_armed = false;
         g_train = Train();
+        if (mode != kPadItem || stylus_busy) g_item = ItemUse();
+        if (mode != kPadAnswer) g_choice = Choice();
         last = mode;
     }
+    out.mode = mode;
     if (mode == kPadOff || stylus_busy) {
         g_touched = stylus_busy;
         g_up = stylus_busy ? 0 : g_up + 1;
-        return false;
+        out.hold_r = in.item;
+        return;
     }
 
-    Pt p = mode == kPadFoot ? foot_frame(v, in, talk, sword, sword_up, roll) : train_frame(cab, in, roll, sword);
+    Pt p = kUp;
+    switch (mode) {
+    case kPadFoot: p = foot_frame(v, in, talk, sword, sword_up, roll); break;
+    case kPadTrain: p = train_frame(cab, in, roll, sword); break;
+    case kPadItem: p = item_frame(v, land, in, item_up, sword, roll, out); break;
+    case kPadAnswer: p = answer_frame(ans, std::max(shown, 1), in, talk, out); break;
+    default: break;
+    }
+    if (mode != kPadItem) out.hold_r = in.item && mode != kPadFoot && mode != kPadAnswer;
     g_touched = p.x >= 0;
     g_up = g_touched ? 0 : g_up + 1;
-    if (!g_touched) return false;
-    x = p.x;
-    y = p.y;
-    return true;
+    if (!g_touched) return;
+    out.touch = true;
+    out.x = p.x;
+    out.y = p.y;
 }
 
 }  // namespace rt

@@ -130,30 +130,82 @@ std::string key_name(int sc) {
     return (n && *n) ? n : "?";
 }
 
+// The gamepad's family, by its buttons' names: PlayStation, Xbox, Nintendo, or none
+// connected (then the buttons are named by where they are).
+enum PadFamily { kFamilyNone, kFamilyPlayStation, kFamilyXbox, kFamilyNintendo, kFamilyOther };
+
+PadFamily pad_family() {
+    SDL_Gamepad *pad = frontend_gamepad();
+    if (!pad) return kFamilyNone;
+    switch (SDL_GetGamepadType(pad)) {
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: return kFamilyPlayStation;
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE: return kFamilyXbox;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return kFamilyNintendo;
+    default: return kFamilyOther;
+    }
+}
+
+// A gamepad button as the connected gamepad names it (by position with none connected).
 std::string pad_name(int b) {
+    PadFamily f = pad_family();
+    SDL_Gamepad *pad = frontend_gamepad();
+    bool ps = f == kFamilyPlayStation, xbox = f == kFamilyXbox || f == kFamilyOther, nin = f == kFamilyNintendo;
+    if (pad && b >= SDL_GAMEPAD_BUTTON_SOUTH && b <= SDL_GAMEPAD_BUTTON_NORTH) {
+        switch (SDL_GetGamepadButtonLabel(pad, (SDL_GamepadButton)b)) {
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "Cruz";
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "Círculo";
+        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "Cuadrado";
+        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triángulo";
+        case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+        case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+        case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
+        case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
+        default: break;
+        }
+    }
     switch (b) {
     case kPadNone: return "-";
-    case kPadLeftTrigger: return "ZL / LT";
-    case kPadRightTrigger: return "ZR / RT";
+    case kPadLeftTrigger: return ps ? "L2" : xbox ? "LT" : nin ? "ZL" : "ZL / LT";
+    case kPadRightTrigger: return ps ? "R2" : xbox ? "RT" : nin ? "ZR" : "ZR / RT";
     case SDL_GAMEPAD_BUTTON_SOUTH: return "Abajo (B / A Xbox)";
     case SDL_GAMEPAD_BUTTON_EAST: return "Derecha (A / B Xbox)";
     case SDL_GAMEPAD_BUTTON_WEST: return "Izquierda (Y / X Xbox)";
     case SDL_GAMEPAD_BUTTON_NORTH: return "Arriba (X / Y Xbox)";
-    case SDL_GAMEPAD_BUTTON_BACK: return "Select / Back";
-    case SDL_GAMEPAD_BUTTON_START: return "Start";
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "Clic stick izq.";
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "Clic stick der.";
-    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "L / LB";
-    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "R / RB";
+    case SDL_GAMEPAD_BUTTON_BACK:
+        return ps ? (SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5 ? "Create" : "Share") : xbox ? "View"
+               : nin ? "-" : "Select / Back";
+    case SDL_GAMEPAD_BUTTON_START: return ps ? "Options" : xbox ? "Menu" : nin ? "+" : "Start";
+    case SDL_GAMEPAD_BUTTON_GUIDE: return ps ? "PS" : xbox ? "Xbox" : nin ? "Home" : "Guide / Home";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ps ? "L3" : "Clic stick izq.";
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ps ? "R3" : "Clic stick der.";
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return ps ? "L1" : xbox ? "LB" : nin ? "L" : "L / LB";
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return ps ? "R1" : xbox ? "RB" : nin ? "R" : "R / RB";
     case SDL_GAMEPAD_BUTTON_DPAD_UP: return "Cruceta arriba";
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "Cruceta abajo";
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "Cruceta izquierda";
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "Cruceta derecha";
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Pulsar el panel táctil";
     default: {
         const char *n = SDL_GetGamepadStringForButton((SDL_GamepadButton)b);
         return n ? n : "?";
     }
     }
+}
+
+// What does an action: its gamepad button and / or its key, for the guide.
+std::string bound(int a) {
+    const Config &c = g_cfg;
+    std::string pad = c.pad[a] != kPadNone ? pad_name(c.pad[a]) : "";
+    std::string key = c.key[a] > 0 ? key_name(c.key[a]) : "";
+    if (pad.empty()) return key.empty() ? "(sin asignar)" : "tecla " + key;
+    if (key.empty()) return pad;
+    return pad + " (tecla " + key + ")";
 }
 
 // ------------------------------------------------------------------ pages
@@ -461,7 +513,7 @@ void page_controls() {
 
     ImGui::SeparatorText("Forma de jugar");
     int style = c.control_style;
-    ImGui::RadioButton("Mando: sin pantalla táctil", &style, kControlPad);
+    ImGui::RadioButton("Mando: sin pantalla táctil (experimental)", &style, kControlPad);
     ImGui::SameLine();
     ImGui::RadioButton("Pantalla táctil (como en la DS)", &style, kControlTouch);
     if (style != c.control_style) {   // each way of playing has its own controls
@@ -472,19 +524,16 @@ void page_controls() {
     bool pad_style = c.control_style == kControlPad;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (pad_style)
-        ImGui::TextWrapped("Los botones hacen lo que en la DS se hace con el lápiz: a pie, mover a Link, hablar, "
-                           "la espada y la voltereta; en el tren, la palanca (stick izquierdo), el silbato "
-                           "(voltereta), el cañón (espada) y mirar alrededor (stick derecho). En los menús y el "
-                           "mapa son A, B, Y y la cruceta. Para lo que solo se hace tocando (usar objetos, elegir "
-                           "respuestas, dibujar en el mapa, deslizar la flauta), el ratón o el puntero del mando "
-                           "siguen tocando.");
+        ImGui::TextWrapped("Los botones hacen lo que en la DS se hace con el lápiz: mover a Link, hablar, la "
+                           "espada, la voltereta, los objetos, el tren y las respuestas. Es experimental: la "
+                           "pestaña \"Cómo jugar\" lo explica todo.");
     else
         ImGui::TextWrapped("Como en la DS: el ratón (clic izquierdo) o el puntero del mando (stick derecho y "
                            "gatillo derecho) son el lápiz sobre la pantalla inferior.");
     ImGui::TextWrapped("Clic en un control para cambiarlo, clic derecho para borrarlo, Esc para cancelar.");
     ImGui::PopStyleColor();
 
-    float below = ImGui::GetFrameHeightWithSpacing() * (pad_style ? 7.4f : 5.4f);
+    float below = ImGui::GetFrameHeightWithSpacing() * (pad_style ? 8.6f : 6.6f);
     if (ImGui::BeginTable("binds", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
                           ImVec2(0, std::fmax(ImGui::GetContentRegionAvail().y - below, ImGui::GetFontSize() * 8)))) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -513,7 +562,8 @@ void page_controls() {
         };
         if (pad_style) {
             group("Link a pie y el tren");
-            rows({kActTalk, kActSword, kActRoll, kActMoveUp, kActMoveDown, kActMoveLeft, kActMoveRight, kActWalk});
+            rows({kActTalk, kActSword, kActRoll, kActItem, kActMoveUp, kActMoveDown, kActMoveLeft, kActMoveRight,
+                  kActWalk});
         }
         group("Botones de la DS");
         rows({kActA, kActB, kActX, kActY, kActL, kActR, kActStart, kActSelect, kActUp, kActDown, kActLeft, kActRight});
@@ -540,6 +590,13 @@ void page_controls() {
     help_marker("El puntero toca la pantalla con 'Tocar con el puntero del mando' (gatillo derecho). Con los "
                 "controles de mando, conduciendo el tren el stick derecho mira alrededor; si hay un mensaje en "
                 "pantalla vuelve a mover el puntero, para poder elegir la respuesta.");
+    const char *touchpads[] = {"Desactivado", "Toca donde está el dedo", "El dedo mueve el puntero; pulsarlo toca"};
+    if (combo("Panel táctil", &c.touchpad, touchpads, 3)) frontend_apply_touchpad();
+    help_marker("El panel táctil de los mandos de PlayStation 5 y 4 hace de pantalla táctil de la DS: cada punto "
+                "del panel es un punto de la pantalla de abajo, y se ve dónde está el dedo. \"Toca donde está el "
+                "dedo\": apoyarlo es tocar, como con el lápiz. \"El dedo mueve el puntero\": apoyarlo solo mueve "
+                "el puntero, y al pulsar el panel (hundirlo hasta el clic) se toca; más preciso para botones "
+                "pequeños. Con Steam abierto, desactiva Steam Input para este juego o el panel no llega.");
     for (int i = 0; i < 2; i++) {   // per stick: sensitivity and dead zone, side by side
         ImGui::PushID(i);
         ImGui::AlignTextToFramePadding();
@@ -562,6 +619,107 @@ void page_controls() {
         config_default_controls(c);
         g_capture = -1;
     }
+}
+
+// How to play with a gamepad: what each button does where, with the buttons as bound now.
+void page_howto() {
+    Config &c = g_cfg;
+    const ImVec4 warn(1.0f, 0.8f, 0.4f, 1.0f);
+    ImGui::SeparatorText("Jugar con mando (experimental)");
+    ImGui::TextWrapped("Spirit Tracks se hizo para jugar con el lápiz de la DS. Con la forma de jugar \"Mando: sin "
+                       "pantalla táctil\", los botones hacen esos toques por ti: Link se mueve con el stick, y hablar, "
+                       "la espada, los objetos, el tren y las preguntas tienen su botón.");
+    ImGui::TextColored(warn, "Es una función experimental.");
+    ImGui::TextWrapped("Puede que algo no responda como esperas. Siempre puedes tocar la pantalla de abajo "
+                       "como en la DS: con el ratón, con el puntero del stick derecho (%s toca) o con el panel "
+                       "táctil de un mando de PlayStation.",
+                       bound(kActTouch).c_str());
+    if (c.control_style != kControlPad) {
+        ImGui::Spacing();
+        ImGui::TextColored(warn, "Ahora está elegida la forma \"Pantalla táctil (como en la DS)\".");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Jugar con mando")) {
+            c.control_style = kControlPad;
+            config_default_controls(c);
+        }
+    }
+    auto section = [](const char *name) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+        ImGui::TextUnformatted(name);
+        ImGui::PopStyleColor();
+    };
+    auto row = [](const std::string &what, const std::string &how) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextWrapped("%s", what.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextWrapped("%s", how.c_str());
+    };
+    const std::string talk = bound(kActTalk), sword = bound(kActSword), roll = bound(kActRoll),
+                      item = bound(kActItem);
+    ImGui::Spacing();
+    if (ImGui::BeginTable("howto", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn("Qué", ImGuiTableColumnFlags_WidthStretch, 0.9f);
+        ImGui::TableSetupColumn("Cómo", ImGuiTableColumnFlags_WidthStretch, 2.6f);
+        ImGui::TableHeadersRow();
+        section("A pie");
+        row("Moverse", "Stick izquierdo: poco inclinado, Link camina; del todo, corre.");
+        row("Hablar, mirar, coger, lanzar", talk + ": con la persona más cercana hacia la que mira Link, o con "
+            "lo que tiene delante. También pasa los mensajes.");
+        row("Espada", sword + ": salta hacia el enemigo más cercano y le ataca; sin ninguno, un tajo. "
+            "Mantenido y soltado, ataque circular (con el Esgrimidorium, casi un segundo: el gran ataque "
+            "circular).");
+        row("Voltereta", roll + ", hacia donde va Link.");
+        section("Objetos");
+        row("Apuntar y usar", "Mantén " + item + ": Link saca el objeto y sale un punto de mira. Apunta con el "
+            "stick izquierdo (si no lo mueves, apunta al enemigo más cercano) y suelta el botón para usarlo.");
+        row("Arco, bombas", "La flecha va, o la bomba cae, donde está el punto de mira.");
+        row("Látigo", "Se lanza en línea recta hacia el punto de mira.");
+        row("Bumerán, báculo", "Siguen el camino que haga el punto de mira mientras mantienes el botón: "
+            "mueve el stick en curva para que el bumerán dé la vuelta.");
+        row("Vórtice del viento", "Mientras mantienes el botón, Link mira hacia el punto de mira; al soltarlo, sopla "
+            "solo (también puedes soplar tú con " + bound(kActBlow) + ").");
+        row("Sin guardarlo", sword + " con el objeto fuera lo usa y sigue apuntando; " + roll +
+            " lo guarda sin usarlo.");
+        section("Preguntas");
+        row("Elegir la respuesta", "Cruceta (o stick) arriba y abajo: una flecha señala la respuesta. " + talk +
+            " la elige.");
+        section("El tren");
+        row("Palanca y desvíos", "Stick izquierdo arriba y abajo cambia de marcha (mantenido, sigue cambiando); "
+            "a la izquierda o a la derecha elige el desvío cuando aparece su palanca.");
+        row("Silbato, cañón", roll + " hace sonar el silbato mientras lo mantienes; " + sword +
+            " dispara el cañón al enemigo más cercano.");
+        row("Mirar alrededor", "Stick derecho. " + talk + " pasa los mensajes.");
+        section("Menús y lo demás");
+        row("Barra de menú, mapa", bound(kActY) + " abre la barra de menú y " + bound(kActB) + " el mapa. En "
+            "los menús, los botones son los de la DS.");
+        row("Tocar la pantalla", "Para dibujar la ruta en el mapa, la flauta, el inventario o guiar a Zelda: "
+            "el stick derecho mueve un puntero y " + bound(kActTouch) + " toca (mantenlo para arrastrar). "
+            "El ratón y el panel táctil también sirven.");
+        row("Soplar", bound(kActBlow) + " (la flauta, el Vórtice del viento), o el micrófono del PC (F1 > Sonido).");
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Panel táctil (DualSense / DualShock 4)");
+    SDL_Gamepad *pad = frontend_gamepad();
+    int touchpads = pad ? SDL_GetNumGamepadTouchpads(pad) : 0;
+    if (touchpads > 0) {
+        ImGui::TextWrapped("Este mando tiene panel táctil: es la pantalla de abajo de la DS, cada punto del panel "
+                           "un punto de la pantalla.");
+    } else if (pad) {
+        ImGui::TextDisabled("Este mando no tiene panel táctil (o no llega: con Steam, desactiva Steam Input).");
+    } else {
+        ImGui::TextDisabled("Ningún mando conectado.");
+    }
+    const char *touchpad_modes[] = {"Desactivado", "Toca donde está el dedo", "El dedo mueve el puntero; pulsarlo toca"};
+    if (combo("Panel táctil", &c.touchpad, touchpad_modes, 3)) frontend_apply_touchpad();
+    ImGui::TextWrapped("%s", c.touchpad == kTouchpadDirect ? "Apoyar el dedo es tocar, como con el lápiz: para dibujar "
+                             "la ruta, arrastra el dedo por el panel."
+                           : c.touchpad == kTouchpadClick ? "El dedo mueve el puntero y pulsar el panel (hasta el "
+                             "clic) toca: mantenlo pulsado para arrastrar."
+                           : "El panel no hace nada.");
 }
 
 void page_game() {
@@ -885,7 +1043,7 @@ ImGuiTabItemFlags tab_flags(int tab) { return g_force_tab == tab ? ImGuiTabItemF
 }  // namespace
 
 void menu_debug_select_tab(int tab) { g_force_tab = tab; }
-int menu_page_count() { return 8; }
+int menu_page_count() { return 9; }
 void menu_debug_scroll_to_end() { g_scroll_to_end = true; }
 
 namespace {
@@ -998,14 +1156,22 @@ void menu_draw(Machine &m) {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Controles", nullptr, tab_flags(2))) {
+            ImGui::BeginChild("c");
             page_controls();
+            end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Juego", nullptr, tab_flags(3))) {
+        if (ImGui::BeginTabItem("Cómo jugar", nullptr, tab_flags(3))) {
+            ImGui::BeginChild("h");
+            page_howto();
+            end_page_child();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Juego", nullptr, tab_flags(4))) {
             page_game();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Trucos", nullptr, tab_flags(4))) {
+        if (ImGui::BeginTabItem("Trucos", nullptr, tab_flags(5))) {
             ImGui::BeginChild("t");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_cheats();
@@ -1013,7 +1179,7 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Red local", nullptr, tab_flags(5))) {
+        if (ImGui::BeginTabItem("Red local", nullptr, tab_flags(6))) {
             ImGui::BeginChild("r");
             ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
             page_lan();
@@ -1021,11 +1187,11 @@ void menu_draw(Machine &m) {
             end_page_child();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Sonido", nullptr, tab_flags(6))) {
+        if (ImGui::BeginTabItem("Sonido", nullptr, tab_flags(7))) {
             page_sound(m);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Sistema", nullptr, tab_flags(7))) {
+        if (ImGui::BeginTabItem("Sistema", nullptr, tab_flags(8))) {
             ImGui::BeginChild("s");
             page_system(m);
             end_page_child();
@@ -1049,7 +1215,7 @@ void osd_message(const char *fmt, ...) {
 
 bool ui_overlays_active() { return g_osd_until > SDL_GetTicksNS(); }
 
-void ui_draw_overlays(float fps, bool show_fps, const float *cursor, float frame_gen) {
+void ui_draw_overlays(float fps, bool show_fps, const float *cursor, float frame_gen, const UiMarker *marker) {
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     float fs = ImGui::GetFontSize();
     ImVec2 pos(fs * 0.6f, fs * 0.5f);
@@ -1078,6 +1244,37 @@ void ui_draw_overlays(float fps, bool show_fps, const float *cursor, float frame
             dl->AddLine(ImVec2(p.x + s * 0.6f, p.y), ImVec2(p.x + s * 1.6f, p.y), IM_COL32(255, 255, 255, 230), 2.0f);
             dl->AddLine(ImVec2(p.x, p.y - s * 1.6f), ImVec2(p.x, p.y - s * 0.6f), IM_COL32(255, 255, 255, 230), 2.0f);
             dl->AddLine(ImVec2(p.x, p.y + s * 0.6f), ImVec2(p.x, p.y + s * 1.6f), IM_COL32(255, 255, 255, 230), 2.0f);
+        }
+    }
+    const ScreenRect &r = video_screens()[1];
+    if (marker && marker->kind && r.visible) {
+        auto at = [&](float x, float y) { return ImVec2(r.x + x / 256.0f * r.w, r.y + y / 192.0f * r.h); };
+        float s = std::fmax(5.0f, r.h / 48.0f);
+        ImVec2 p = at(marker->x, marker->y);
+        if (marker->kind == 1) {
+            // the way from Link: a dot every 7 DS pixels, then a ring with a dot at the aim
+            float carry = 0;
+            for (int i = 1; i < marker->path_n; i++) {
+                float x0 = marker->path[2 * i - 2], y0 = marker->path[2 * i - 1];
+                float x1 = marker->path[2 * i], y1 = marker->path[2 * i + 1];
+                float len = std::hypot(x1 - x0, y1 - y0);
+                for (float d = carry; d < len; d += 7.0f) {
+                    ImVec2 q = at(x0 + (x1 - x0) * d / len, y0 + (y1 - y0) * d / len);
+                    dl->AddCircleFilled(q, s * 0.42f, IM_COL32(0, 0, 0, 130));
+                    dl->AddCircleFilled(q, s * 0.28f, IM_COL32(255, 235, 120, 230));
+                }
+                carry = std::fmod(carry - len, 7.0f);
+                if (carry < 0) carry += 7.0f;
+            }
+            dl->AddCircle(p, s * 1.3f, IM_COL32(0, 0, 0, 200), 0, 4.0f);
+            dl->AddCircle(p, s * 1.3f, IM_COL32(255, 235, 120, 240), 0, 2.0f);
+            dl->AddCircleFilled(p, s * 0.3f, IM_COL32(255, 235, 120, 240));
+        } else {
+            // the answer chosen: an arrow at its left end, pointing at it
+            float k = 0.75f + 0.25f * std::sin((float)(SDL_GetTicks() % 100000) * 0.008f);
+            ImVec2 a(p.x - s * 0.2f, p.y), b(p.x - s * 2.2f * k, p.y - s * 1.1f), c(p.x - s * 2.2f * k, p.y + s * 1.1f);
+            dl->AddTriangleFilled(a, b, c, IM_COL32(255, 255, 255, 240));
+            dl->AddTriangle(a, b, c, IM_COL32(0, 0, 0, 220), 2.0f);
         }
     }
 }

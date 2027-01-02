@@ -9,7 +9,9 @@
 //   ST_MAX_FRAMES=n                   quit after n frames
 //   ST_FAST=1                         no frame pacing
 //   ST_INPUT="frame:keys,..."         scripted input, e.g. "300:start,310:,400:touch=128x96";
-//                                     also stick=XxY (percent), talk, sword, roll, blow; joined with +
+//                                     also stick=XxY (percent), talk, sword, roll, item, blow; joined with +
+//   ST_VPAD=1                         a virtual DualSense (SDL's), whose touchpad ST_INPUT drives:
+//                                     tpad=XxY a finger there (touch screen pixels), tclick the pad pressed
 //   ST_INTERP_SHOTS=n                 with ST_SHOT_DIR: also the frames in between (interp.cpp) at
 //                                     1/n, 2/n... of the way to the next, as frame_NNNNN_i.ppm (and
 //                                     _0: at 0 drawn as the others, to compare with the frame's own)
@@ -22,7 +24,7 @@
 //                                     item (+id gives, -id takes), quiver, bombbag, potion1, potion2, tears, keys
 //   ST_FG_TOGGLE_AT="frame,..."       switch DLSS Frame Generation on / off at those frames (as the menu does)
 //   ST_WATCHDOG=n                     (Linux) print the main thread's stack if a frame takes n seconds
-//   ST_DUMP="frame,..."               save main RAM and DTCM to ST_SHOT_DIR/ram_NNNNN.bin, dtcm_NNNNN.bin
+//   ST_DUMP="frame,..."               save main RAM, DTCM and OAM to ST_SHOT_DIR/ram_NNNNN.bin, dtcm_, oam_
 //   ST_PROFILE=file                   (Linux) sample where the game thread spends its time (tools/profile.py)
 //   ST_WATCH="addr:bytes,..."         print the game's writes there (up to 4 ranges; also IRQs, waits and
 //   ST_WATCH_FROM=n ST_WATCH_FRAMES=n reads of the VBlank count) from frame n, for n frames (machine.cpp)
@@ -90,6 +92,7 @@ bool g_shot_pending;
 // gamepad stylus cursor, in bottom-screen pixels
 float g_cursor[2] = {128, 96};
 uint64_t g_cursor_seen;
+uint64_t g_touchpad_seen;   // a finger on the gamepad's touchpad (the cursor shows where)
 
 // statistics
 uint32_t g_frame;
@@ -171,10 +174,20 @@ std::vector<PresentShot> g_pshots;   // debug: ST_PRESENT_SHOTS
 uint32_t g_pshot_from, g_pshot_count;
 double g_pshot_x = -9;
 bool g_debug;
-struct ScriptStep { uint32_t frame, keys; int tx, ty; float sx, sy, rx, ry; bool talk, sword, roll, blow; };
+struct ScriptStep {
+    uint32_t frame, keys;
+    int tx, ty;
+    float sx, sy, rx, ry;
+    bool talk, sword, roll, item, blow;
+    int px = -1, py = -1;   // the virtual gamepad's touchpad
+    bool tclick = false;
+};
+SDL_Joystick *g_vpad;       // debug: ST_VPAD
 bool g_script_blow;   // the script holds "blow" this frame
+uint32_t g_script_keys;     // the DS buttons it holds
 PadInput g_script_pad;      // the scripted stick / gamepad-style buttons this frame
-PadMode g_pad_mode = kPadOff;   // last frame: what the gamepad-style controls do (on foot, the train)
+PadMode g_pad_mode = kPadOff;   // this frame: what the gamepad-style controls do (on foot, the train...)
+PadOutput g_pad_out;        // and what they ask for (padtouch.h)
 std::vector<ScriptStep> g_script;
 std::vector<std::pair<uint32_t, int>> g_scale_at;
 struct CheatAt {
@@ -274,7 +287,7 @@ uint32_t key_bit(const std::string &name) {
 
 // "300:start+a,310:,400:touch=128x96,500:stick=100x0+sword" -> held from that frame on
 // (stick / rstick: the left / right stick in percent, x right / y down; talk, sword,
-// roll: the gamepad-style actions)
+// roll, item: the gamepad-style actions)
 void parse_script(const char *text) {
     std::string s(text);
     size_t pos = 0;
@@ -285,7 +298,7 @@ void parse_script(const char *text) {
         pos = end + 1;
         size_t colon = item.find(':');
         if (colon == std::string::npos) continue;
-        ScriptStep st{(uint32_t)strtoul(item.c_str(), nullptr, 10), 0, -1, -1, 0, 0, 0, 0, false, false, false};
+        ScriptStep st{(uint32_t)strtoul(item.c_str(), nullptr, 10), 0, -1, -1, 0, 0, 0, 0, false, false, false, false, false};
         std::string keys = item.substr(colon + 1);
         size_t kp = 0;
         while (kp < keys.size()) {
@@ -304,6 +317,9 @@ void parse_script(const char *text) {
             } else if (k == "talk") st.talk = true;
             else if (k == "sword") st.sword = true;
             else if (k == "roll") st.roll = true;
+            else if (k == "item") st.item = true;
+            else if (k.rfind("tpad=", 0) == 0) sscanf(k.c_str() + 5, "%dx%d", &st.px, &st.py);
+            else if (k == "tclick") st.tclick = true;
             else if (k == "blow") st.blow = true;
             else st.keys |= key_bit(k);
         }
@@ -376,6 +392,28 @@ void hotkey(int action) {
     }
 }
 
+// A gamepad opened: a PlayStation one's light bar green, like Link (DualSense, DualShock 4).
+void gamepad_opened() {
+    SDL_GamepadType t = SDL_GetGamepadType(g_pad);
+    if (t == SDL_GAMEPAD_TYPE_PS4 || t == SDL_GAMEPAD_TYPE_PS5) SDL_SetGamepadLED(g_pad, 24, 170, 64);
+    fprintf(stderr, "[input] gamepad: %s, type %d, %d touchpad(s)\n", SDL_GetGamepadName(g_pad), (int)t,
+            SDL_GetNumGamepadTouchpads(g_pad));
+}
+
+// The gamepad's touchpad (config touchpad): where the finger is, as a point of the touch
+// screen (the pad's edges are hard to reach: its middle 92 % is the whole screen), and
+// whether it touches there.
+bool touchpad_point(float &x, float &y, bool &touch) {
+    if (!g_pad || g_cfg.touchpad == kTouchpadOff || SDL_GetNumGamepadTouchpads(g_pad) < 1) return false;
+    bool down = false;
+    float fx, fy, pressure;
+    if (!SDL_GetGamepadTouchpadFinger(g_pad, 0, 0, &down, &fx, &fy, &pressure) || !down) return false;
+    x = SDL_clamp((fx - 0.04f) / 0.92f * 256.0f, 0.0f, 255.0f);
+    y = SDL_clamp((fy - 0.04f) / 0.92f * 192.0f, 0.0f, 191.0f);
+    touch = g_cfg.touchpad == kTouchpadDirect || SDL_GetGamepadButton(g_pad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    return true;
+}
+
 void handle_events() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -408,7 +446,11 @@ void handle_events() {
         case SDL_EVENT_GAMEPAD_ADDED:
             if (!g_pad) {
                 g_pad = SDL_OpenGamepad(e.gdevice.which);
-                if (g_pad) osd_message("Mando conectado: %s", SDL_GetGamepadName(g_pad));
+                if (g_pad) {
+                    gamepad_opened();
+                    osd_message("Mando conectado: %s. Cómo se juega con mando (experimental): F1 > Cómo jugar",
+                                SDL_GetGamepadName(g_pad));
+                }
             }
             break;
         case SDL_EVENT_GAMEPAD_REMOVED:
@@ -474,21 +516,22 @@ uint32_t read_buttons() {
     uint32_t b = 0;
     for (int a = 0; a < kDsButtons; a++)
         if (action_down(a)) b |= 1u << a;
-    g_blow = action_down(kActBlow) || g_script_blow;
+    g_blow = action_down(kActBlow) || g_script_blow || g_pad_out.blow;
     bool pad_style = g_cfg.control_style == kControlPad;
     float mx, my;
     move_input(mx, my);
     if (g_cfg.left_stick == kStickDpad) stick(0, mx, my);
     // Away from Link on foot and the train's cab (talking, menus, the map, the title...), the
-    // gamepad-style buttons are the DS buttons in the same place (A passes the messages)
-    // and the stick / move keys the +Control Pad; on the train talk is still A (its messages),
-    // the rest are the train's (padtouch.cpp). A button still held from a gesture waits to
-    // be let go.
+    // gamepad-style buttons are the DS buttons in the same place (A passes the messages,
+    // the item button is R) and the stick / move keys the +Control Pad; on the train talk
+    // is still A (its messages), the rest are the train's; with an item out and for a
+    // question they are padtouch.cpp's too. A button still held from a gesture waits to be
+    // let go.
     static bool held_talk, held_roll, held_sword;
     bool talk = action_down(kActTalk) || g_script_pad.talk;
     bool roll = action_down(kActRoll) || g_script_pad.roll;
     bool sword = action_down(kActSword) || g_script_pad.sword;
-    if (pad_style && g_pad_mode == kPadFoot) held_talk = talk;
+    if (pad_style && (g_pad_mode == kPadFoot || g_pad_mode == kPadItem || g_pad_mode == kPadAnswer)) held_talk = talk;
     if (pad_style && g_pad_mode != kPadOff) {
         held_roll = roll;
         held_sword = sword;
@@ -500,6 +543,9 @@ uint32_t read_buttons() {
         if (talk && !held_talk) b |= 1u << kActA;
         if (roll && !held_roll) b |= 1u << kActB;
         if (sword && !held_sword) b |= 1u << kActY;
+        if (g_pad_out.hold_r) b |= 1u << kActR;
+        if (g_pad_mode == kPadAnswer)   // up / down choose the answer: not the game's
+            b &= ~(1u << kActUp | 1u << kActDown | 1u << kActLeft | 1u << kActRight | 1u << kActA);
     }
     if (!pad_style || g_pad_mode == kPadOff) {
         if (mx < -0.4f) b |= 1u << kActLeft;   // about half way, past the dead zone
@@ -537,6 +583,17 @@ void update_touch(Machine &m, bool scripted_touch) {
             g_cursor_seen = now;
         }
     }
+    float fx, fy;
+    bool finger_touch;
+    if (touchpad_point(fx, fy, finger_touch)) {   // the touchpad: the finger moves the cursor, and touches
+        g_cursor[0] = fx;
+        g_cursor[1] = fy;
+        g_touchpad_seen = now;
+        if (tx < 0 && finger_touch) {
+            tx = (int)fx;
+            ty = (int)fy;
+        }
+    }
     if (tx < 0 && (pad_down(g_cfg.pad[kActTouch]) || (g_cfg.key[kActTouch] && action_down(kActTouch)))) {
         g_cursor_seen = now;
         tx = (int)g_cursor[0];
@@ -552,12 +609,19 @@ void update_touch(Machine &m, bool scripted_touch) {
         in.sword = action_down(kActSword) || g_script_pad.sword;
         in.sword_target = g_cfg.sword_target;
         in.roll = action_down(kActRoll) || g_script_pad.roll;
-        int gx, gy;
-        if (padtouch_frame(m, in, busy, gx, gy, g_pad_mode) && !busy) {
-            tx = gx;
-            ty = gy;
+        in.item = action_down(kActItem) || g_script_pad.item;
+        float sx = 0, sy = 0;
+        if (g_cfg.left_stick == kStickDpad) stick(0, sx, sy);
+        in.up = action_down(kActUp) || (g_script_keys & 1u << kActUp) || sy < -0.5f;
+        in.down = action_down(kActDown) || (g_script_keys & 1u << kActDown) || sy > 0.5f;
+        padtouch_frame(m, in, busy, g_pad_out);
+        g_pad_mode = g_pad_out.mode;
+        if (g_pad_out.touch && !busy) {
+            tx = g_pad_out.x;
+            ty = g_pad_out.y;
         }
     } else {
+        g_pad_out = PadOutput();
         g_pad_mode = kPadOff;
     }
     if (scripted_touch) return;
@@ -671,11 +735,6 @@ void present(Machine &m, float brightness, bool game, bool fence = false) {
             g_pshot_count = 0;
         }
     }
-    if (g_shot_every && g_frame + 1 >= g_shot_from && (g_frame + 1) % g_shot_every == 0) {   // debug: the window too
-        char name[64];
-        snprintf(name, sizeof name, "/win_%05u.png", g_frame + 1);
-        video_save_window_png(g_shot_dir + name);
-    }
     if (g_shot_pending) {
         g_shot_pending = false;
         std::string dir = data_dir() + "capturas";
@@ -684,11 +743,26 @@ void present(Machine &m, float brightness, bool game, bool fence = false) {
         if (video_save_window_png(dir + "/" + name)) osd_message("Captura guardada: capturas/%s", name.c_str());
         else osd_message("No se pudo guardar la captura");
     }
-    bool cursor = g_pad && g_cfg.right_stick_cursor && SDL_GetTicksNS() - g_cursor_seen < 3000000000ull;
-    if (g_cfg.show_fps || ui_overlays_active() || cursor) {
+    bool cursor = g_pad && ((g_cfg.right_stick_cursor && SDL_GetTicksNS() - g_cursor_seen < 3000000000ull) ||
+                            SDL_GetTicksNS() - g_touchpad_seen < 1000000000ull);
+    UiMarker marker;   // the item's aim, the answer chosen
+    if (g_pad_out.marker && game) {
+        marker.kind = g_pad_mode == kPadAnswer ? 2 : 1;
+        marker.x = g_pad_out.mx;
+        marker.y = g_pad_out.my;
+        marker.path_n = g_pad_out.path_n;
+        marker.path = g_pad_out.path;
+    }
+    if (g_cfg.show_fps || ui_overlays_active() || cursor || marker.kind) {
         ui_begin_frame();
-        ui_draw_overlays(g_fps, g_cfg.show_fps, cursor ? g_cursor : nullptr, vkp_frame_gen_multiplier());
+        ui_draw_overlays(g_fps, g_cfg.show_fps, cursor ? g_cursor : nullptr, vkp_frame_gen_multiplier(), &marker);
         ui_end_frame();
+    }
+    if (g_shot_every && g_frame + 1 >= g_shot_from && (g_frame + 1) % g_shot_every == 0) {   // debug: the window too,
+        // with its overlays
+        char name[64];
+        snprintf(name, sizeof name, "/win_%05u.png", g_frame + 1);
+        video_save_window_png(g_shot_dir + name);
     }
     if (fence) {
         if (g_between_fence) glDeleteSync(g_between_fence);
@@ -1043,6 +1117,12 @@ void frontend_midframe(Machine &m) {
 }
 
 SDL_Gamepad *frontend_gamepad() { return g_pad; }
+
+// Over Bluetooth, a DualSense or DualShock 4 only sends its touchpad in its enhanced
+// reports, which SDL turns on when asked (they stay on until it is reconnected).
+void frontend_apply_touchpad() {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, g_cfg.touchpad != kTouchpadOff ? "1" : "auto");
+}
 float frontend_fps() { return g_fps; }
 bool frontend_gpu_ms(float &ms, int &scale) {
     ms = g_gpu_ms;
@@ -1113,9 +1193,28 @@ void frontend_fatal(const char *message) {
 
 bool frontend_init(const std::string &title, std::string &error) {
     SDL_SetHint(SDL_HINT_APP_NAME, "Zelda: Spirit Tracks");
+    frontend_apply_touchpad();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
         error = std::string("SDL_Init: ") + SDL_GetError();
         return false;
+    }
+    if (getenv("ST_VPAD")) {   // debug: a DualSense that is not there, with a touchpad
+        static const SDL_VirtualJoystickTouchpadDesc pad = {2, {0, 0, 0}};
+        SDL_VirtualJoystickDesc d;
+        SDL_INIT_INTERFACE(&d);
+        d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        d.vendor_id = 0x054c;   // Sony
+        d.product_id = 0x0ce6;  // DualSense
+        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        d.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+        d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+        d.ntouchpads = 1;
+        d.touchpads = &pad;
+        d.name = "Virtual DualSense";
+        SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+        g_vpad = id ? SDL_OpenJoystick(id) : nullptr;
+        fprintf(stderr, "[input] virtual gamepad %u: %s\n", (unsigned)id, g_vpad ? "ready" : SDL_GetError());
     }
     fprintf(stderr, "[video] SDL %d.%d.%d, video %s, audio %s\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION,
             SDL_MICRO_VERSION, SDL_GetCurrentVideoDriver(), SDL_GetCurrentAudioDriver());
@@ -1349,16 +1448,24 @@ void frontend_frame(Machine &m) {
             g_script_pad.talk = st.talk;
             g_script_pad.sword = st.sword;
             g_script_pad.roll = st.roll;
+            g_script_pad.item = st.item;
             g_script_blow = st.blow;
+            if (g_vpad) {   // the touchpad's own mapping, backwards
+                bool down = st.px >= 0;
+                SDL_SetJoystickVirtualTouchpad(g_vpad, 0, 0, down, down ? 0.04f + st.px / 256.0f * 0.92f : 0,
+                                               down ? 0.04f + st.py / 192.0f * 0.92f : 0, down ? 1.0f : 0);
+                SDL_SetJoystickVirtualButton(g_vpad, SDL_GAMEPAD_BUTTON_TOUCHPAD, st.tclick);
+            }
             if (st.tx >= 0) {
                 m.TouchScreen((uint16_t)st.tx, (uint16_t)st.ty);
                 scripted_touch = true;
             }
         }
     }
+    g_script_keys = script_keys;
+    update_touch(m, scripted_touch);   // first: the gamepad-style controls say what the buttons do
     uint32_t buttons = read_buttons() | script_keys;
     m.SetKeyMask(~buttons & 0xFFF);
-    update_touch(m, scripted_touch);
     cheats_frame();
     netsync_frame();
     coop_frame(m);
@@ -1386,6 +1493,11 @@ void frontend_frame(Machine &m) {
             snprintf(name, sizeof name, "/dtcm_%05u.bin", g_frame);
             if (FILE *out = fopen((g_shot_dir + name).c_str(), "wb")) {
                 fwrite(m.ARM9.DTCM, 1, melonDS::DTCMPhysicalSize, out);
+                fclose(out);
+            }
+            snprintf(name, sizeof name, "/oam_%05u.bin", g_frame);   // engine A's then B's
+            if (FILE *out = fopen((g_shot_dir + name).c_str(), "wb")) {
+                fwrite(&m.GPU.OAM[0], 1, 0x800, out);
                 fclose(out);
             }
         }
