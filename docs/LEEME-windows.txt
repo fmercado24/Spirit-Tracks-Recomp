@@ -2,7 +2,9 @@ ZELDA: SPIRIT TRACKS PARA PC (port no oficial, hecho por aficionados)
 =====================================================================
 
 Esta carpeta contiene el juego recompilado para Windows. No incluye el juego en
-sí: hace falta tu propia copia de la ROM (versión europea, Zelda-Spirit-Tracks.nds).
+sí: hace falta tu propia copia de la ROM, la versión europea o la de Estados
+Unidos. El programa reconoce cuál es, y la partida de una sirve en la otra. La
+versión japonesa todavía no funciona.
 
 Requisitos: Windows 10 u 11 de 64 bits y una tarjeta gráfica con OpenGL 4.3 para
 la máxima calidad (cualquier NVIDIA, AMD o Intel de los últimos 10 años). Con
@@ -171,7 +173,8 @@ La configuración se guarda en spirit-tracks.ini, en esta carpeta. Para volver a
 los valores de fábrica, borra ese archivo.
 
 Idioma: el juego sale en el idioma del ordenador si es uno de los suyos (inglés,
-francés, alemán, italiano o español) y si no, en inglés. Se cambia en F1 >
+francés, alemán, italiano o español; la versión de Estados Unidos solo trae
+inglés, francés y español) y si no, en inglés. Se cambia en F1 >
 Sistema > Idioma del juego y se aplica al reiniciar; la partida sirve en
 cualquiera de ellos. Este menú está siempre en español.
 
@@ -276,6 +279,8 @@ Conviene saber:
   'ipconfig' en el Símbolo del sistema: Dirección IPv4). Usa el puerto UDP 47820.
 - Usad los dos una versión 0.3 del programa: la 0.3.0, la 0.3.1 y la 0.3.2 se
   entienden entre sí, pero no con la 0.2.0 ni con las anteriores.
+- Y la misma versión del juego: una ROM europea y una de Estados Unidos no se
+  juntan, aunque tengan el mismo nombre de grupo.
 
 
 VELOCIDAD DEL JUEGO Y F1 > JUEGO
@@ -320,10 +325,12 @@ versiones de GitHub. Al instalarlo pide la ROM y la comprueba; después, "Play" 
 el juego directamente, y la página del juego tiene sus ajustes principales.
 - Todo lo que el juego escribe queda en la carpeta recompdata, dentro de la del
   juego: la configuración, el registro (spirit-tracks.log), las capturas, las
-  texturas y la partida, en recompdata/saves/spirit-tracks.sav. El launcher hace
-  copias de esa partida después de cada sesión.
+  texturas y la partida, en recompdata/saves/spirit-tracks.sav (con la ROM de
+  Estados Unidos, spirit-tracks-usa.sav). El launcher hace copias de esa partida
+  después de cada sesión.
 - Para seguir una partida que ya tenías (el .sav junto a la ROM, o el de la
-  consola), cierra el juego y cópiala allí con ese nombre: spirit-tracks.sav.
+  consola), cierra el juego y cópiala allí con ese nombre: spirit-tracks.sav
+  (o spirit-tracks-usa.sav).
 
 
 NVIDIA DLSS FRAME GENERATION Y REFLEX (OPCIONAL)
@@ -375,7 +382,7 @@ El programa es un solo archivo: spirit-tracks.exe no necesita instalar nada ni
 ningún otro archivo de esta carpeta. Para jugar en otro PC basta con:
   - spirit-tracks.exe (y este LEEME.txt). El zip de cada versión en GitHub lleva
     el .exe, este LEEME.txt y la licencia dentro de una carpeta.
-  - La ROM (Zelda-Spirit-Tracks.nds, versión europea): el programa no la incluye.
+  - La ROM (la europea o la de Estados Unidos): el programa no la incluye.
   - Windows 10 u 11 de 64 bits.
 La primera vez pregunta dónde está la ROM, como aquí. La configuración y la
 partida de cada PC son suyas. Los archivos sl.*.dll, nvngx_dlssg.dll y

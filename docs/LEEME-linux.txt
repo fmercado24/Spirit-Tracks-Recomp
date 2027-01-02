@@ -2,7 +2,9 @@ ZELDA: SPIRIT TRACKS PARA PC, VERSIÓN DE LINUX (port no oficial, hecho por afic
 =======================================================================================
 
 Esta carpeta contiene el juego recompilado para Linux. No incluye el juego en sí:
-hace falta tu propia copia de la ROM (versión europea, Zelda-Spirit-Tracks.nds).
+hace falta tu propia copia de la ROM, la versión europea o la de Estados Unidos.
+El programa reconoce cuál es, y la partida de una sirve en la otra. La versión
+japonesa todavía no funciona.
 
 Requisitos: Linux de 64 bits con glibc 2.35 o más nueva (Ubuntu 22.04, Debian 12,
 Fedora 36, SteamOS 3.5 o posteriores) y una tarjeta gráfica con OpenGL 4.3 para la

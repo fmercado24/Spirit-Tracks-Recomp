@@ -18,12 +18,14 @@ Proyecto de aficionados, no oficial: no está afiliado a Nintendo ni cuenta con 
    `Spirit-Tracks-Recomp-…-Windows-x64.zip` o, en Linux, `…-Linux-x64.tar.gz`, y
    descomprímelo.
 2. Abre `spirit-tracks.exe` (en Linux, `spirit-tracks`) y elige tu copia del juego: la
-   ROM europea (ver *ROM compatible*). La partida se guarda a su lado.
+   ROM europea o la de Estados Unidos (ver *ROM compatible*). El programa reconoce cuál
+   es. La partida se guarda a su lado.
 3. F1 abre el menú (gráficos, controles, red local...). El resto está en `LEEME.txt`.
 
-El juego sale en inglés, francés, alemán, italiano o español: de serie, el idioma del
-ordenador (o inglés), y se cambia en F1 > Sistema o en los ajustes de RecompLauncher. El
-menú F1 del port está en español.
+El juego sale en inglés, francés, alemán, italiano o español con la versión europea, y en
+inglés, francés o español con la de Estados Unidos: de serie, el idioma del ordenador (o
+inglés), y se cambia en F1 > Sistema o en los ajustes de RecompLauncher. El menú F1 del
+port está en español.
 
 La versión de Linux funciona en cualquier Linux de 64 bits con glibc 2.35 o más nueva
 (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5...), con X11 o Wayland. Por ahora solo
@@ -36,28 +38,53 @@ ajustes principales (idioma, pantalla, gráficos, controles, velocidad de Link, 
 Todo lo que el juego escribe va a la carpeta `recompdata` (ver *Opciones del programa*).
 
 **English.** A native PC port of *The Legend of Zelda: Spirit Tracks* (Nintendo DS,
-European release) made by static recompilation: the game's ARM code is translated to C
-and built together with a runtime on top of melonDS. No game data is included: you need
-your own dump of the ROM, and the build extracts and generates everything from it into
-folders git ignores. Windows and Linux builds are on the
-[Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) page; they need the
-European ROM (BKIP), and each one carries a `recomplauncher.json`, so it can also be
-installed with [RecompLauncher](https://recomplauncher.com). The game runs in English,
-French, German, Italian or Spanish (your computer's language by default; F1 > Sistema >
-Idioma del juego, or the launcher's settings), while the port's F1 menu is in Spanish. The
+European and US releases) made by static recompilation: the game's ARM code is translated
+to C and built together with a runtime on top of melonDS. No game data is included: you
+need your own dump of the ROM, and the build extracts and generates everything from it
+into folders git ignores. Windows and Linux builds are on the
+[Releases](https://github.com/fmercado24/Spirit-Tracks-Recomp/releases) page; one program
+runs the European ROM (BKIP) and the US ROM (BKIE), telling them apart by the ROM's header,
+and each one carries a `recomplauncher.json`, so it can also be installed with
+[RecompLauncher](https://recomplauncher.com). The game runs in English, French, German,
+Italian or Spanish (the US release: English, French or Spanish; your computer's language
+by default; F1 > Sistema > Idioma del juego, or the launcher's settings), while the
+port's F1 menu is in Spanish. The
 documentation is in Spanish; the build steps are under *Compilar y jugar en Ubuntu / WSL*,
 *Versión para Windows* and *Versión para Linux*. Licence: GPL-3.0.
 
 ## ROM compatible
 
-| Versión      | Código | Tamaño                     | CRC32      | SHA-1                                      |
-|--------------|--------|----------------------------|------------|--------------------------------------------|
-| Europa rev 0 | BKIP   | 134.217.728 bytes (128 MB) | `84aa2400` | `9e99cc803a14ce038eb908db585431f8254f09ee` |
+| Versión              | Código | Tamaño                     | CRC32      | SHA-1                                      |
+|----------------------|--------|----------------------------|------------|--------------------------------------------|
+| Europa rev 0         | BKIP   | 134.217.728 bytes (128 MB) | `84aa2400` | `9e99cc803a14ce038eb908db585431f8254f09ee` |
+| Estados Unidos rev 0 | BKIE   | 134.217.728 bytes (128 MB) | `38392357` | `1f0921b5e99db9d92d24710f1b004e4f3c997b73` |
+
+El mismo programa lleva el código de las dos versiones ya recompilado y usa el de la ROM
+que se le da: lo reconoce por el código del juego y la suma de comprobación de la
+cabecera. En el PC del jugador no se recompila nada. Las partidas (`.sav`) de una versión
+sirven en la otra. La red local y el cooperativo solo juntan copias de la misma versión.
+La versión japonesa (BKIJ) todavía no funciona: cambian unas 870 funciones.
+
+**Cómo se añade una versión** (`tools/recomp/regions.py`): el mapa de funciones del
+proyecto de decompilación es el de la europea. Para otra versión, cada función se busca
+en su código con las direcciones y los saltos enmascarados (primero donde se espera,
+luego en una ventana alrededor); las que no se encuentran se colocan entre sus vecinas.
+Los datos se ubican por votos de las cargas de direcciones de las funciones encontradas.
+Cada reubicación se comprueba en la ROM nueva (el salto decodificado, la palabra cargada)
+y la que no cuadra se deja fuera. Con la de Estados Unidos: 32.517 de 32.520 funciones
+idénticas, 3 colocadas entre vecinas; de 95.711 llamadas, 60 fuera (todas dentro de las
+funciones cifradas de DS Protect), y de 78.185 cargas, 12. Salen `build/config/usa/` (el
+mapa) y `addrmap.json`, con el que el recompilador traslada a la otra versión los ganchos
+de `tools/recomp/hooks.py` y las direcciones que usa el runtime (`RT_GAME_ADDRS` en
+`runtime/recomp.h`). Las funciones generadas se llaman `f_<versión>_<módulo>_<dirección>`
+y cada versión tiene su tabla de módulos (`RProgram`, en `gen/<versión>/dispatch.c`).
 
 ## Estado
 
 - [x] Verificación y extracción de la ROM (`tools/ndsrom.py`)
 - [x] Mapa de funciones: 32.479 funciones en 117 módulos (`tools/fetch_decomp_config.sh`)
+- [x] Versiones europea y estadounidense en el mismo programa, que elige la de la ROM
+      (`tools/recomp/regions.py` hace el mapa de la otra a partir del europeo)
 - [x] Recompilador ARM/Thumb → C (`tools/recomp/`): 1,13 millones de instrucciones
 - [x] Runtime sobre melonDS: memoria, interrupciones, DMA, temporizadores, hilos, BIOS
 - [x] Gráficos 2D y 3D, entrada (ratón como lápiz táctil, teclado, mando)
@@ -89,7 +116,8 @@ documentation is in Spanish; the build steps are under *Compilar y jugar en Ubun
 - [x] Un `.zip` con el `.exe` y el LEEME para llevar el juego a otro PC (`dist/spirit-tracks-windows.zip`)
 - [x] Versión para Linux (`tools/build_linux.sh`): un solo programa para glibc 2.35 o más nueva
 - [x] RecompLauncher (`recomplauncher.json`): instalación, comprobación de la ROM, ajustes y una carpeta de datos
-- [x] Idioma del juego: los cinco de la versión europea (el de la DS se elige al arrancar, `language` en el ini)
+- [x] Idioma del juego: los cinco de la versión europea, los tres de la estadounidense (el de
+      la DS se elige al arrancar, `language` en el ini)
 - [ ] Sonido y micrófono: implementados, falta comprobarlos jugando
 - [ ] Partida completa de principio a fin
 
@@ -218,21 +246,28 @@ Requisitos:
 sudo apt install build-essential clang cmake ninja-build libsdl3-dev python3 git curl
 ```
 
-Pasos (desde la carpeta del proyecto, con la ROM en `Zelda-Spirit-Tracks.nds`):
+Pasos (desde la carpeta del proyecto, con la ROM europea en `Zelda-Spirit-Tracks.nds` y,
+si la tienes, la de Estados Unidos en `Zelda-Spirit-Tracks-USA.nds`):
 
 ```bash
-python3 tools/ndsrom.py extract Zelda-Spirit-Tracks.nds build/extract   # código y overlays de tu ROM
+python3 tools/ndsrom.py extract Zelda-Spirit-Tracks.nds build/extract/eur       # código y overlays de tu ROM
+python3 tools/ndsrom.py extract Zelda-Spirit-Tracks-USA.nds build/extract/usa   # opcional: la de EE. UU.
 tools/fetch_decomp_config.sh                                            # mapa de funciones -> build/st-config
 tools/fetch_melonds.sh                                                  # melonDS 1.1 -> third_party/
 tools/fetch_deps.sh                                                     # ImGui, stb, xBRZ + parche de melonDS
-python3 -m tools.recomp.main                                            # genera el C del juego -> gen/
+python3 -m tools.recomp.main                                            # genera el C del juego -> gen/eur, gen/usa
 cmake -S . -B build/cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 ninja -C build/cmake
 ./build/cmake/spirit-tracks Zelda-Spirit-Tracks.nds
 tools/pgo.sh        # opcional: recompila con optimización guiada por perfiles (~5 minutos)
 ```
 
-Desde una copia limpia del repositorio, todo eso tarda unos dos minutos en un procesador
+La europea hace falta siempre: el mapa de funciones es el suyo, y el de la otra se hace a
+partir de él (`build/config/usa/`). El recompilador genera una carpeta por cada versión
+extraída en `build/extract/` y el programa lleva las que haya en `gen/`; `--version usa`
+genera solo esa.
+
+Desde una copia limpia del repositorio, todo eso tarda unos tres minutos en un procesador
 de 32 hilos. Cada archivo generado necesita unos 400 MB de memoria al compilarse: con
 poca RAM, limita los trabajos en paralelo (`ninja -C build/cmake -j4`).
 
@@ -248,8 +283,8 @@ Para jugar, mejor la versión de Windows.
 
 ## Versión para Windows
 
-Se compila desde Ubuntu / WSL (clang + MinGW-w64) en minuto y medio y sale un `.exe` de
-52 MB que funciona solo. A su lado van las DLL oficiales de NVIDIA (Streamline, DLSS Frame
+Se compila desde Ubuntu / WSL (clang + MinGW-w64) en menos de dos minutos y sale un
+`.exe` de unos 100 MB (la mitad es el código de cada versión del juego) que funciona solo. A su lado van las DLL oficiales de NVIDIA (Streamline, DLSS Frame
 Generation y Reflex, que `tools/fetch_streamline.sh` descarga de la versión publicada en
 GitHub y comprueba con su SHA-256); solo se usan con la presentación por Vulkan.
 Con el driver nativo de NVIDIA (RTX 4070 de portátil) va a 60 FPS

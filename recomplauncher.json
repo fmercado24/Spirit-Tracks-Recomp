@@ -6,11 +6,14 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Spirit Tracks ROM (.nds), European release",
-      "help": "Only the European release works (game code BKIP).",
+      "label": "Your Spirit Tracks ROM (.nds), European or US release",
+      "help": "The European (game code BKIP) and US (BKIE) releases work. The Japanese one does not yet.",
       "formats": [{ "type": "file", "extensions": ["nds"] }],
-      "check": { "ids": ["BKIP"] },
-      "dumps": [{ "name": "Europe", "size": 134217728, "crc32": "84aa2400" }]
+      "check": { "ids": ["BKIP", "BKIE"] },
+      "dumps": [
+        { "name": "Europe", "size": 134217728, "crc32": "84aa2400" },
+        { "name": "USA", "size": 134217728, "crc32": "38392357" }
+      ]
     }
   ],
   "start": {
@@ -23,7 +26,7 @@
   "settings": [
     {
       "id": "language", "label": "Game Language", "group": "Language",
-      "help": "The language of the game's text. Your computer's picks it from your system, or English. The port's own F1 menu stays in Spanish.",
+      "help": "The language of the game's text. Your computer's picks it from your system, or English. The US release has only English, French and Spanish: with it, German and Italian fall back to Your computer's. The port's own F1 menu stays in Spanish.",
       "choices": [
         { "label": "Your computer's", "set": { "language": "0" } },
         { "label": "English", "set": { "language": "1" } },
