@@ -21,7 +21,7 @@ fail() { echo "error: $*" >&2; exit 1; }
 for t in clang cmake ninja wayland-scanner objdump; do
     command -v $t >/dev/null || fail "falta $t"
 done
-ls "$ROOT"/gen/*.c >/dev/null 2>&1 || fail "gen/ está vacío: ejecuta antes el recompilador (README.md)"
+ls "$ROOT"/gen/*/dispatch.c >/dev/null 2>&1 || fail "gen/ está vacío: ejecuta antes el recompilador (README.md)"
 [ -f "$ROOT/third_party/melonDS/src/NDS.cpp" ] || fail "falta melonDS: tools/fetch_melonds.sh"
 if [ ! -f "$ROOT/third_party/SDL/CMakeLists.txt" ] || [ ! -d "$ROOT/third_party/imgui" ]; then
     WITH_SDL=1 "$ROOT/tools/fetch_deps.sh"

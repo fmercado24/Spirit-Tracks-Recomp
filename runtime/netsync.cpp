@@ -181,6 +181,9 @@ uint32_t group_hash() {
     size_t start = g.find_first_not_of(" \t");
     g = start == std::string::npos ? "" : g.substr(start);
     if (g.empty()) g = "zelda";
+    // another version of the game (the USA one...) is another group: its memory is not laid
+    // out the same (the European one keeps the hash it always had)
+    if (!game_is_reference()) g += std::string("\n") + game_version_id();
     uint32_t h = 2166136261u;   // FNV-1a, ASCII letters in either case alike
     for (unsigned char ch : g) h = (h ^ (ch < 128 ? (unsigned char)tolower(ch) : ch)) * 16777619u;
     return h;

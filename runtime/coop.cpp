@@ -15,7 +15,9 @@
 // geometry engine right after drawing its own Link, through its own camera: his pose,
 // his animation, his sword, lit as he saw himself, with this world's fog and outlines.
 //
-// Where things are (Spirit Tracks EUR; names from the zeldaret/st decompilation):
+// Where things are (Spirit Tracks EUR, and the same in the others: the DTCM, 0x027e....,
+// does not move, and the one function is where game_addrs() says; names from the
+// zeldaret/st decompilation):
 //   0x027e0ce0  -> UnkStruct_027e0ce0, the players: +0x40 -> the land's player data,
 //               whose +0x32c -> Link's PlayerActorBase (UnkStruct_027e0ce0::func_01fff148)
 //   PlayerActorBase  +0x00 mPos (VecFx32), +0x70 -> PlayerActorBase_70, whose +0x14 and
@@ -50,7 +52,6 @@ constexpr uint32_t kPlayers = 0x027e0ce0;
 constexpr uint32_t kArea = 0x027e09a4;
 constexpr uint32_t kCourse = 0x027e0cd8;
 constexpr uint32_t kCamera = 0x027e0254;
-constexpr uint32_t kGeFlush = 0x01ff8d38;
 
 constexpr uint16_t kVersion = 1;
 constexpr int kHeader = 44, kPrimBytes = 16, kVertBytes = 12;
@@ -178,7 +179,7 @@ bool coop_on() {
 // Everything the game queued for the geometry engine, in the FIFO: what NNS buffers, and a
 // display list on its way by DMA.
 void settle_gx(CPU *cpu) {
-    call_guest(cpu, kGeFlush);
+    call_guest(cpu, game_addrs().ge_flush);   // NNS_G3dGeFlushBuffer
     for (int i = 0; i < 200000 && M->DMAsInMode(0, 0x07); i++) {
         cpu->cycles += 64;
         M->Sync(cpu);

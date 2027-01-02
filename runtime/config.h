@@ -2,6 +2,7 @@
 // data folder (next to the executable, unless one is given) and edited from the F1 menu.
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace rt {
@@ -49,7 +50,8 @@ constexpr int kPadRightTrigger = 101;
 // kStickMove: moves Link on foot (gamepad style) and is the +Control Pad elsewhere
 enum LeftStickKind : int { kStickMove = 0, kStickDpad = 1, kStickOff = 2 };
 
-// The languages of the European game, by their code in the DS's settings (firmware).
+// The game's languages, by their code in the DS's settings (firmware); each version has
+// some of them (game_languages).
 enum Language : int { kLangAuto = 0, kLangEnglish = 1, kLangFrench = 2, kLangGerman = 3, kLangItalian = 4, kLangSpanish = 5 };
 
 // 2: gamepad-style controls (bindings reset once); 3: the item button takes the DS R's
@@ -158,6 +160,9 @@ void config_load();
 void config_save();
 void config_default_controls(Config &c);   // for c.control_style
 const char *action_label(int action);   // Spanish name shown in the menu
+uint32_t game_languages();          // the version being played's: bit n for language n (dispatch.cpp)
+const char *game_version_id();      // "eur", "usa"
+bool game_is_reference();           // the European version, the one the others are made from
 int system_language();             // the computer's, if the game has it, else English
 int game_language();               // the language to start the game in, never kLangAuto
 const char *language_name(int lang);   // in that language: "English", "Español"...

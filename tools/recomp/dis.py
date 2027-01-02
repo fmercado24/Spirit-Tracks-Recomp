@@ -86,7 +86,7 @@ def text(i: Insn, prog: Program) -> str:
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2]
-    prog = Program(root / "build/extract", root / "build/st-config")
+    prog = Program(root / "build/extract/eur", root / "build/st-config")
     for arg in sys.argv[1:]:
         found = []
         for f in prog.all_functions():

@@ -184,6 +184,12 @@ int main(int argc, char **argv) {
         error_box("No se pudo leer la ROM: " + rom_path);
         return kExitRomRead;
     }
+    rt::g_game = rom_len >= 0x200 ? rt::program_for_rom(rom.get()) : nullptr;   // the version of the game
+    if (!rt::g_game) {
+        error_box(rt::rom_problem(rom_path) + "\n\n" + rom_path);
+        return kExitRom;
+    }
+    fprintf(stderr, "[rt] game: %s (%s)\n", rt::g_game->name, rt::g_game->gamecode);
     rt::g_cfg.rom = rom_path;
     rt::g_cfg.save = save_choice;
     if (!getenv("ST_SAVE")) rt::config_save();   // remember the choice now, not only at exit
@@ -249,7 +255,7 @@ int main(int argc, char **argv) {
     rt::import_arm9_state(&rt::g_cpu);
     rt::map_memory();
     rt::watch_setup();
-    rt::g_cpu.r[15] = rt::game::kEntry;
+    rt::g_cpu.r[15] = rt::game_addrs().entry;
     m->StartFrame();
     m->Sync(&rt::g_cpu);
     rt::run_game();

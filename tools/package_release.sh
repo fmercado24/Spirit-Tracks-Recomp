@@ -29,6 +29,10 @@ grep -q "^#define ST_VERSION \"$NUM\"$" "$ROOT/runtime/version.h" ||
     fail "runtime/version.h no dice la versión $NUM"
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$ROOT/recomplauncher.json" ||
     fail "recomplauncher.json no es JSON válido"
+# every version of the game the port knows, or the release would not run some ROMs
+for v in $(cd "$ROOT" && python3 -c 'from tools.recomp.regions import VERSIONS; print(*(v.id for v in VERSIONS))'); do
+    [ -f "$ROOT/gen/$v/dispatch.c" ] || fail "falta gen/$v: extrae esa ROM en build/extract/$v y ejecuta el recompilador (README.md)"
+done
 
 "$ROOT/tools/build_windows.sh"
 "$ROOT/tools/build_linux.sh"

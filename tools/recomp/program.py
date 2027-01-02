@@ -36,7 +36,7 @@ class Function:
 
     @property
     def cname(self) -> str:
-        return f"f_{self.module.name}_{self.addr:08x}"
+        return self.module.cname(self.addr)
 
 
 @dataclass
@@ -50,6 +50,10 @@ class Module:
     labels: dict[int, str] = field(default_factory=dict)
     relocs: dict[int, Reloc] = field(default_factory=dict)
     _starts: list[int] = field(default_factory=list)
+    prefix: str = "f_"        # f_<version>_: each version's code has its own names
+
+    def cname(self, addr: int) -> str:
+        return f"{self.prefix}{self.name}_{addr:08x}"
 
     @property
     def end(self) -> int:
@@ -87,7 +91,8 @@ def _parse_modules_field(s: str) -> tuple:
 
 
 class Program:
-    def __init__(self, extract: Path, config: Path):
+    def __init__(self, extract: Path, config: Path, prefix: str = "f_"):
+        self.prefix = prefix
         meta = json.loads((extract / "rom.json").read_text())
         self.meta = meta
         self.modules: dict[str, Module] = {}
@@ -108,6 +113,7 @@ class Program:
 
     def _load(self, m: Module, cfg: Path) -> None:
         self.modules[m.name] = m
+        m.prefix = self.prefix
         seen = set()
         for line in (cfg / "symbols.txt").read_text().splitlines():
             r = _SYM.match(line)

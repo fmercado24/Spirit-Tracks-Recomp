@@ -3,7 +3,8 @@
 // what the game would have changed itself, within its own limits, so saving in the game
 // keeps it as if it had been earned.
 //
-// Where it lives (Spirit Tracks EUR; names and offsets from the zeldaret/st
+// Where it lives (Spirit Tracks EUR, the same in the others but where game_addrs() says;
+// names and offsets from the zeldaret/st
 // decompilation, include/Item/ItemManager.hpp and include/Unknown/UnkStruct_027e0ce0.hpp,
 // checked against the game's code and a save in Hyrule Castle):
 //   0x027e0ce0 (DTCM)  the player's data ("UnkStruct_027e0ce0"): +0 health, +1 maximum
@@ -57,7 +58,6 @@ namespace {
 
 constexpr uint32_t kPlayerData = 0x027e0ce0;
 constexpr uint32_t kAdventure = 0x027e09b8;
-constexpr uint32_t kSavedCourses = 0x020b62a8;
 constexpr uint32_t kCourseList = 0x027e09a0;
 constexpr uint32_t kArea = 0x027e09a4;
 constexpr uint32_t kCourseManager = 0x027e0cd8;
@@ -95,17 +95,15 @@ struct GuestCall {
 };
 std::vector<GuestCall> g_calls;
 
+// (Their addresses are the European version's; game_addrs() has the one being played's.
+// Their first bytes are the same in every version.)
 //   UnkStruct_027e0ce0::func_0208a318(int delta, bool hud, bool heal): what a heart
 //   container does (maximum health +delta, clamped to 0..0x40; tells the HUD; heals)
-constexpr uint32_t kMaxHealthAdd = 0x0208a318;
 constexpr uint32_t kMaxHealthAddSig[4] = {0xe92d4038, 0xe1a05000, 0xe1a04003, 0xe3510000};
 //   UnkStruct_027e0ce0::func_0208a2c4(int delta, bool hud): health +delta (0..maximum)
-constexpr uint32_t kHealthAdd = 0x0208a2c4;
 constexpr uint32_t kHealthAddSig[4] = {0xe92d4008, 0xe3510000, 0x08bd8008, 0xe5d0c000};
 //   UICounterManager::func_020cd458(ItemFlag, bool): the item button shows that item
-constexpr uint32_t kHudItem = 0x020cd458;
 constexpr uint32_t kHudItemSig[4] = {0xe92d40f8, 0xe59f403c, 0xe1a07000, 0xe5940000};
-constexpr uint32_t kHudManager = 0x020d8698;   // UICounterManager* (ov024)
 
 bool code_is(uint32_t fn, const uint32_t sig[4]) {
     for (int i = 0; i < 4; i++)
@@ -121,7 +119,7 @@ void queue(uint32_t fn, const uint32_t sig[4], uint32_t r0, uint32_t r1, uint32_
 
 bool heal_queued() {
     for (const GuestCall &c : g_calls)
-        if (c.fn == kHealthAdd) return true;
+        if (c.fn == game_addrs().health_add) return true;
     return false;
 }
 
@@ -146,8 +144,8 @@ bool story(uint32_t &flags) {
 
 // What is saved of the courses (see the top).
 uint32_t saved_courses() {
-    if (!mapped(kSavedCourses)) return 0;
-    uint32_t g = rd32(kSavedCourses);
+    if (!mapped(game_addrs().saved_courses)) return 0;
+    uint32_t g = rd32(game_addrs().saved_courses);
     return in_ram(g) && mapped(g) && mapped(g + 0xb2f) ? g : 0;
 }
 
@@ -337,9 +335,10 @@ void cheats_set_hearts(int hearts) {
     int max = std::clamp(hearts * 4, 4, kMaxHealth);
     // the latest one only: while the menu is open the game does not run the queued calls,
     // and each one adds up to the maximum it read (a slider sends one per step)
-    g_calls.erase(std::remove_if(g_calls.begin(), g_calls.end(), [](const GuestCall &c) { return c.fn == kMaxHealthAdd; }),
+    g_calls.erase(std::remove_if(g_calls.begin(), g_calls.end(),
+                                 [](const GuestCall &c) { return c.fn == game_addrs().max_health_add; }),
                   g_calls.end());
-    queue(kMaxHealthAdd, kMaxHealthAddSig, p, (uint32_t)(max - rd8(p + 1)), 1, 1, [p, max] {
+    queue(game_addrs().max_health_add, kMaxHealthAddSig, p, (uint32_t)(max - rd8(p + 1)), 1, 1, [p, max] {
         wr8(p + 1, (uint8_t)max);
         wr8(p, (uint8_t)max);
     });
@@ -348,7 +347,7 @@ void cheats_set_hearts(int hearts) {
 void cheats_refill_health() {
     uint32_t p, inv;
     if (!find(p, inv) || heal_queued()) return;
-    queue(kHealthAdd, kHealthAddSig, p, 0x40, 1, 0, [p] { wr8(p, rd8(p + 1)); });   // clamped to the maximum
+    queue(game_addrs().health_add, kHealthAddSig, p, 0x40, 1, 0, [p] { wr8(p, rd8(p + 1)); });   // clamped to the maximum
 }
 
 void cheats_set_item(int item, bool have) {
@@ -374,8 +373,8 @@ void cheats_set_item(int item, bool have) {
     if (!equip && !unequip) return;
     uint32_t hand = equip ? (uint32_t)item : 0xFFFFFFFFu;
     wr32(inv, hand);
-    uint32_t hud = mapped(kHudManager) ? rd32(kHudManager) : 0;
-    if (in_ram(hud)) queue(kHudItem, kHudItemSig, hud, hand, 0, 0);
+    uint32_t hud = mapped(game_addrs().hud_manager) ? rd32(game_addrs().hud_manager) : 0;
+    if (in_ram(hud)) queue(game_addrs().hud_item, kHudItemSig, hud, hand, 0, 0);
 }
 
 void cheats_set_quiver(int level) {

@@ -5,6 +5,8 @@
 
 #include <string>
 
+struct RProgram;   // recomp.h
+
 namespace rt {
 
 class Machine;
@@ -44,7 +46,9 @@ void ui_draw_progress(const char *title, int current, int count);
 
 // setup.cpp: the game's files. Nothing is searched for: the user picks the ROM.
 enum { kPickRom = 0, kPickSave = 1 };
-std::string rom_problem(const std::string &path);       // "" when it is the ROM this port runs
+// "" when it is a ROM this port runs (its version in *prog)
+std::string rom_problem(const std::string &path, const RProgram **prog = nullptr);
+std::string versions_list();                             // "Europa (BKIP) y Estados Unidos (BKIE)"
 std::string default_save_path(const std::string &rom);  // next to the ROM, with .sav (saves/ in a given data folder)
 // The first-start screen: asks where the ROM is (and shows where the save goes).
 // rom / save hold the current choice (save "" = next to the ROM); false = quit.

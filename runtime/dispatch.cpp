@@ -4,9 +4,11 @@
 // if that is not enough, probes spread across the overlay). A few functions of
 // different overlays start with the same 16 bytes at the same address; calls to those
 // check the probes even when the address is in the cache.
+#include "config.h"
 #include "machine.h"
 
 #include <cstdio>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -67,8 +69,8 @@ bool overlay_loaded(CPU *cpu, const RModule *m) {
 [[noreturn]] void unknown_target(CPU *cpu, uint32_t addr) {
     if (addr == kHostReturn) fatal("unexpected return to the host (lr %08x)", cpu->r[14]);
     // Name the function that contains the address, if any, to help add an entry point.
-    for (uint32_t i = 0; i < rt_module_count; i++) {
-        const RModule &m = rt_modules[i];
+    for (uint32_t i = 0; i < g_game->module_count; i++) {
+        const RModule &m = g_game->modules[i];
         uint32_t a = addr & ~1u;
         if (a < m.start || a >= m.end || m.count == 0) continue;
         const RFuncEntry *best = nullptr;
@@ -113,9 +115,23 @@ Cand resolve(CPU *cpu, uint32_t addr) {
 
 }  // namespace
 
+const RProgram *g_game;
+
+// before a ROM is chosen, the first version's (the European one: every language)
+uint32_t game_languages() { return (g_game ? g_game : rt_programs[0])->languages; }
+const char *game_version_id() { return g_game ? g_game->id : ""; }
+bool game_is_reference() { return !g_game || strcmp(g_game->id, "eur") == 0; }
+
+const RProgram *program_for_rom(const uint8_t *header) {
+    uint16_t crc = (uint16_t)(header[0x15E] | header[0x15F] << 8);
+    for (const RProgram *const *p = rt_programs; *p; p++)
+        if (memcmp(header + 0x0C, (*p)->gamecode, 4) == 0 && crc == (*p)->header_crc) return *p;
+    return nullptr;
+}
+
 void init_dispatch() {
-    for (uint32_t i = 0; i < rt_module_count; i++) {
-        const RModule &m = rt_modules[i];
+    for (uint32_t i = 0; i < g_game->module_count; i++) {
+        const RModule &m = g_game->modules[i];
         for (uint32_t k = 0; k < m.count; k++) g_table[m.funcs[k].addr].push_back({&m.funcs[k], &m, false});
         if (m.ov_id >= 0 && m.count > 0) {
             Probe p{&m, {}};

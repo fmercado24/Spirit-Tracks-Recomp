@@ -80,7 +80,7 @@ void reap() {
 // OS_LoadContext / the IRQ thread switch do.
 void restore_from_ctx(CPU *cpu, uint32_t ctx) {
     cpu->r[0] = ctx + kCtxCP;
-    call_guest(cpu, game::kCPRestoreContext);   // divider and square-root unit state
+    call_guest(cpu, game_addrs().cp_restore_context);   // divider and square-root unit state
     uint32_t cpsr = RD32(cpu, ctx + kCtxCpsr);
     set_cpsr_full(cpu, cpsr);
     banked_r13(0x13) = RD32(cpu, ctx + kCtxSpSvc);
@@ -199,7 +199,7 @@ using namespace rt;
 extern "C" void hle_OS_SaveContext(CPU *cpu) {
     uint32_t ctx = cpu->r[0], lr = cpu->r[14];
     cpu->r[0] = ctx + kCtxCP;
-    call_guest(cpu, game::kCPSaveContext);
+    call_guest(cpu, game_addrs().cp_save_context);
     cpu->r[14] = lr;
     uint32_t cpsr = cpsr_full(cpu) & ~0x20u;
     WR32(cpu, ctx + kCtxCpsr, cpsr);
@@ -208,9 +208,9 @@ extern "C" void hle_OS_SaveContext(CPU *cpu) {
     cpu->r[2] = cpsr;
     WR32(cpu, ctx + kCtxR0, 1);   // seen as OS_SaveContext's result when resumed
     for (int i = 1; i < 15; i++) WR32(cpu, ctx + kCtxR0 + 4 * i, cpu->r[i]);
-    WR32(cpu, ctx + kCtxPc4, game::kOSSaveContextPc4);
+    WR32(cpu, ctx + kCtxPc4, game_addrs().os_save_context_pc4);
     g_cur->ctx = ctx;
-    g_cur->expect_pc4 = game::kOSSaveContextPc4;
+    g_cur->expect_pc4 = game_addrs().os_save_context_pc4;
     g_cur->saved = true;
     cpu->r[0] = 0;
 }
@@ -229,8 +229,8 @@ extern "C" void hle_OS_LoadContext(CPU *cpu) {
 // OS_IrqHandler returns through here. Same steps as the SDK code; the context of the
 // interrupted thread comes from the BIOS IRQ frame and the banked registers.
 extern "C" void hle_OS_IrqHandler_ThreadSwitch(CPU *cpu) {
-    uint32_t queue = RD32(cpu, game::kPoolIrqThreadQueue);
-    uint32_t info = RD32(cpu, game::kPoolThreadInfo);
+    uint32_t queue = RD32(cpu, game_addrs().pool_irq_thread_queue);
+    uint32_t info = RD32(cpu, game_addrs().pool_thread_info);
 
     // wake the threads waiting for an interrupt
     uint32_t t = RD32(cpu, queue);
@@ -282,7 +282,7 @@ extern "C" void hle_OS_IrqHandler_ThreadSwitch(CPU *cpu) {
     uint32_t ctx = current;
     WR32(cpu, ctx + kCtxCpsr, cpu->spsr);
     cpu->r[0] = ctx + kCtxCP;
-    call_guest(cpu, game::kCPSaveContext);
+    call_guest(cpu, game_addrs().cp_save_context);
     uint32_t sp = cpu->r[13];
     WR32(cpu, ctx + kCtxR0 + 0x00, RD32(cpu, sp + 4));
     WR32(cpu, ctx + kCtxR0 + 0x04, RD32(cpu, sp + 8));

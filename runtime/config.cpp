@@ -156,28 +156,33 @@ const char *language_name(int lang) {
 }
 
 int system_language() {
-    // the first of the computer's preferred languages that the game has, asked once
-    static int lang = [] {
+    // the first of the computer's preferred languages that this version of the game has
+    static const std::vector<int> preferred = [] {
         static const struct { const char *code; int lang; } known[] = {
             {"en", kLangEnglish}, {"fr", kLangFrench}, {"de", kLangGerman}, {"it", kLangItalian}, {"es", kLangSpanish}};
-        int found = kLangEnglish, count = 0;
+        std::vector<int> out;
+        int count = 0;
         if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
-            bool match = false;
-            for (int i = 0; i < count && !match; i++)
+            for (int i = 0; i < count; i++)
                 for (auto &k : known)
-                    if (locales[i]->language && SDL_strcasecmp(locales[i]->language, k.code) == 0) {
-                        found = k.lang;
-                        match = true;
-                        break;
-                    }
+                    if (locales[i]->language && SDL_strcasecmp(locales[i]->language, k.code) == 0) out.push_back(k.lang);
             SDL_free(locales);
         }
-        return found;
+        return out;
     }();
-    return lang;
+    uint32_t have = game_languages();
+    for (int l : preferred)
+        if (have & (1u << l)) return l;
+    if (have & (1u << kLangEnglish)) return kLangEnglish;
+    for (int l = kLangEnglish; l <= kLangSpanish; l++)
+        if (have & (1u << l)) return l;
+    return kLangEnglish;
 }
 
-int game_language() { return g_cfg.language != kLangAuto ? g_cfg.language : system_language(); }
+int game_language() {
+    int l = g_cfg.language;
+    return l != kLangAuto && (game_languages() & (1u << l)) ? l : system_language();
+}
 
 namespace {
 

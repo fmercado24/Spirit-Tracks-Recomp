@@ -47,8 +47,9 @@
 // A passes the messages. Left-handed games (the game's own option; TrainM_L) have the
 // lever, the whistle and the menu button on the left: told by where the lever's sprites are.
 //
-// What is read from the game's memory (Spirit Tracks EUR; found by comparing memory dumps
-// while Link walks and while the train runs, ST_DUMP):
+// What is read from the game's memory (Spirit Tracks EUR, found by comparing memory dumps
+// while Link walks and while the train runs, ST_DUMP; the DTCM ones, 0x027e...., are the
+// same in every version, the others are where game_addrs() says):
 //   0x027e0994  current game mode manager; its vtable is 0x020d7c18 in adventure mode
 //   0x027e0210  NNS G3D projection matrix (MtxFx44)   0x027e0254  camera matrix (MtxFx43)
 //   0x027e05cc  Link's position (VecFx32, feet)       0x027e05fc  where he faces (s16)
@@ -100,7 +101,6 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr uint32_t kGameModeMgr = 0x027e0994;
-constexpr uint32_t kAdventureVtable = 0x020d7c18;
 constexpr uint32_t kProjMtx = 0x027e0210;
 constexpr uint32_t kCameraMtx = 0x027e0254;
 constexpr uint32_t kLinkPos = 0x027e05cc;
@@ -111,14 +111,11 @@ constexpr uint16_t kItemOut = 1 << 8 | 1 << 9;
 constexpr uint16_t kLinkTaken = 1 << 2 | 1 << 5 | kItemOut | 1 << 10;
 constexpr uint32_t kActorMgr = 0x027e0ce4;
 constexpr uint32_t kKindPerson = 0x1f;
-constexpr uint32_t kProfileDerived1Part = 0x02097944;
 constexpr uint32_t kPlayerData = 0x027e0ce0;
 constexpr uint32_t kItemGreatSpin = 21;
 constexpr uint32_t kCourseList = 0x027e09a0;
 constexpr uint32_t kCourseNow = 0x027e09a4;
-constexpr uint32_t kCourseKinds = 0x020b21c4;
 constexpr uint32_t kKindTrain = 0x1e;
-constexpr uint32_t kTrainGear = 0x0214194c;
 
 // guest memory (RAM and TCM pages only; 0 elsewhere)
 uint32_t rd32(uint32_t a) {
@@ -189,7 +186,7 @@ void read_camera(int32_t P[16], int32_t C[12]) {
 // then the gestures apply. item_ok: also with an item out.
 bool read_view(Machine &m, View &v, bool item_ok = false) {
     uint32_t mgr = rd32(kGameModeMgr);
-    if ((mgr >> 24) != 0x02 || rd32(mgr) != kAdventureVtable) return false;
+    if ((mgr >> 24) != 0x02 || rd32(mgr) != game_addrs().adventure_vtable) return false;
     if (m.PowerControl9 & (1 << 15)) return false;   // the 3D is on the top screen (e.g. the map below)
     uint32_t player = rd32(kPlayerData);
     if (!in_ram(player) || rd32(player + 0x40) != kLandPlayer) return false;   // the train...
@@ -249,7 +246,7 @@ bool is_enemy(uint32_t a) {
     uint32_t prof = rd32(a + 0x90);
     if (!in_ram(prof)) return false;
     uint32_t vt = rd32(prof);
-    return in_ram(vt) && rd32(vt + 4) == kProfileDerived1Part && rd8(prof + 0x3c + 0x15) != 0;
+    return in_ram(vt) && rd32(vt + 4) == game_addrs().profile_derived1_part && rd8(prof + 0x3c + 0x15) != 0;
 }
 
 // The enemy to attack: the nearest one on screen within reach (units), ahead of Link (dir)
@@ -394,7 +391,7 @@ bool move_point(Vec2 l, float mx, float my, Pt &out) {
 // the train's kind.
 bool train_view(Machine &m) {
     uint32_t mgr = rd32(kGameModeMgr);
-    if ((mgr >> 24) != 0x02 || rd32(mgr) != kAdventureVtable) return false;
+    if ((mgr >> 24) != 0x02 || rd32(mgr) != game_addrs().adventure_vtable) return false;
     if (m.PowerControl9 & (1 << 15)) return false;   // the map on the touch screen
     uint32_t list = rd32(kCourseList), now = rd32(kCourseNow);
     if (!in_ram(list) || !in_ram(now)) return false;
@@ -403,7 +400,7 @@ bool train_view(Machine &m) {
     uint32_t e = rd32(entries + 4 * id);
     if (!in_ram(e)) return false;
     uint32_t type = rd32(e + 0x10);
-    return type < 64 && rd32(kCourseKinds + 4 * type) == kKindTrain;
+    return type < 64 && rd32(game_addrs().course_kinds + 4 * type) == kKindTrain;
 }
 
 // What the touch screen shows of the cab (its sprites: the train's screen has no 2D
@@ -579,7 +576,7 @@ Pt train_frame(const Cab &cab, const PadInput &in, bool roll, bool sword) {
     Train &t = g_train;
     bool left = cab.left;
     float knob_x = left ? 258 - kKnobX : kKnobX, cord_x = left ? 20 : 232;
-    int gear = (int)rd32(kTrainGear);
+    int gear = (int)rd32(game_addrs().train_gear);
     bool gear_ok = gear >= 0 && gear <= 3;
 
     // the left stick: up / down the gear lever, left / right the fork lever (its main way)

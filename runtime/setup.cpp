@@ -18,7 +18,20 @@ namespace rt {
 
 // ------------------------------------------------------------------ checks
 
-std::string rom_problem(const std::string &path) {
+// The versions this program has, as the player reads them: "Europa (BKIP) y Estados Unidos (BKIE)".
+std::string versions_list() {
+    std::string out;
+    int n = 0;
+    for (const RProgram *const *p = rt_programs; *p; p++) n++;
+    for (int i = 0; i < n; i++) {
+        if (i) out += i == n - 1 ? " y " : ", ";
+        out += std::string(rt_programs[i]->name) + " (" + rt_programs[i]->gamecode + ")";
+    }
+    return out;
+}
+
+std::string rom_problem(const std::string &path, const RProgram **prog) {
+    if (prog) *prog = nullptr;
     if (path.empty()) return "No has elegido ningún archivo.";
     SDL_IOStream *io = SDL_IOFromFile(path.c_str(), "rb");
     if (!io) return "No se puede abrir el archivo (¿se ha movido o borrado?).";
@@ -29,21 +42,30 @@ std::string rom_problem(const std::string &path) {
     if (got != sizeof hdr || size < 0x200) return "El archivo es demasiado pequeño para ser una ROM de DS.";
     if (memcmp(hdr + 0x0C, "BKI", 3) != 0)
         return "Este archivo no es Zelda: Spirit Tracks (o no es una ROM de DS).";
-    if (hdr[0x0F] != 'P') {
-        const char *region = hdr[0x0F] == 'E' ? "Estados Unidos" : hdr[0x0F] == 'J' ? "Japón" : hdr[0x0F] == 'K' ? "Corea" : "otra región";
-        return std::string("Es Zelda: Spirit Tracks, pero la versión de ") + region +
-               ". Este port está hecho a partir de la versión europea (código BKIP) y solo funciona con ella.";
+    if (const RProgram *p = program_for_rom(hdr)) {
+        if (prog) *prog = p;
+        return "";
     }
-    uint32_t entry;
-    memcpy(&entry, hdr + 0x24, 4);
-    if (entry != game::kEntry) return "Es Spirit Tracks europeo, pero una revisión distinta de la que conoce este port.";
-    return "";
+    for (const RProgram *const *p = rt_programs; *p; p++)
+        if ((*p)->gamecode[3] == (char)hdr[0x0F])
+            return std::string("Es Zelda: Spirit Tracks de ") + (*p)->name +
+                   ", pero una revisión distinta de la que conoce este port.";
+    const char *region = hdr[0x0F] == 'P' ? "Europa" : hdr[0x0F] == 'E' ? "Estados Unidos" : hdr[0x0F] == 'J' ? "Japón"
+                       : hdr[0x0F] == 'K' ? "Corea" : "otra región";
+    return std::string("Es Zelda: Spirit Tracks, pero la versión de ") + region +
+           ". Este port funciona con la de " + versions_list() + ".";
 }
 
 std::string default_save_path(const std::string &rom) {
     // a data folder given by a launcher: everything the game makes stays there, whatever
-    // the ROM is called or wherever it is
-    if (data_dir_given()) return data_dir() + "saves" + data_dir().back() + "spirit-tracks.sav";
+    // the ROM is called or wherever it is; one save per version of the game (the
+    // European one keeps the name it always had)
+    if (data_dir_given()) {
+        const RProgram *prog = nullptr;
+        rom_problem(rom, &prog);
+        std::string name = !prog || !strcmp(prog->id, "eur") ? "spirit-tracks" : std::string("spirit-tracks-") + prog->id;
+        return data_dir() + "saves" + data_dir().back() + name + ".sav";
+    }
     size_t slash = rom.find_last_of("/\\");
     size_t dot = rom.find_last_of('.');
     if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return rom + ".sav";
@@ -118,7 +140,8 @@ bool pick_busy() {
 // ------------------------------------------------------------------ first start
 
 bool setup_choose_game(std::string &rom, std::string &save, const std::string &notice) {
-    std::string rom_sel = rom, save_sel = save, status = rom.empty() ? "" : rom_problem(rom);
+    const RProgram *sel_prog = nullptr;
+    std::string rom_sel = rom, save_sel = save, status = rom.empty() ? "" : rom_problem(rom, &sel_prog);
     bool play = false;
     for (;;) {
         SDL_Event e;
@@ -130,7 +153,7 @@ bool setup_choose_game(std::string &rom, std::string &save, const std::string &n
                 if (p.size() > 4 && SDL_strcasecmp(p.c_str() + p.size() - 4, ".sav") == 0) save_sel = p;
                 else {
                     rom_sel = p;
-                    status = rom_problem(rom_sel);
+                    status = rom_problem(rom_sel, &sel_prog);
                 }
             }
         }
@@ -139,7 +162,7 @@ bool setup_choose_game(std::string &rom, std::string &save, const std::string &n
         if (pick_take(kind, picked)) {
             if (kind == kPickRom) {
                 rom_sel = picked;
-                status = rom_problem(rom_sel);
+                status = rom_problem(rom_sel, &sel_prog);
             } else {
                 save_sel = picked;
             }
@@ -157,7 +180,7 @@ bool setup_choose_game(std::string &rom, std::string &save, const std::string &n
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
         ImGui::TextWrapped("Antes de empezar, dime dónde tienes tu copia del juego: el archivo .nds de tu cartucho de "
-                           "Zelda: Spirit Tracks (versión europea).");
+                           "Zelda: Spirit Tracks (versión de %s).", versions_list().c_str());
         if (!notice.empty()) {
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.35f, 1.0f));
@@ -174,7 +197,8 @@ bool setup_choose_game(std::string &rom, std::string &save, const std::string &n
         ImGui::SameLine();
         ImGui::TextDisabled("(o arrástralo a esta ventana)");
         if (!rom_sel.empty()) {
-            if (ok) ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.5f, 1.0f), "Correcto: Zelda: Spirit Tracks, versión europea.");
+            if (ok) ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.5f, 1.0f), "Correcto: Zelda: Spirit Tracks, versión de %s.",
+                                   sel_prog ? sel_prog->name : "?");
             else {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.4f, 1.0f));
                 ImGui::TextWrapped("%s", status.c_str());

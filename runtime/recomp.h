@@ -103,8 +103,49 @@ typedef struct {
     const RFuncEntry *funcs;         /* sorted by address */
     uint32_t count;
 } RModule;
-extern const RModule rt_modules[];
-extern const uint32_t rt_module_count;
+
+/* Places in the game the runtime uses: each one's name, the module it is in and its
+ * address in the European version (BKIP). The recompiler writes every version's own
+ * into its RProgram (tools/recomp/main.py, with tools/recomp/regions.py's map). What is
+ * in the DTCM (0x027e....) is at the same address in every version: the runtime keeps
+ * those itself. */
+#define RT_GAME_ADDRS(X) \
+    X(entry, main, 0x02000800)                 /* _start */ \
+    X(os_save_context_pc4, main, 0x02027168)   /* the pc + 4 that OS_SaveContext stores */ \
+    X(cp_save_context, main, 0x0202e530)       /* CP_SaveContext (divider / sqrt state) */ \
+    X(cp_restore_context, main, 0x0202e570)    /* CPi_RestoreContext */ \
+    X(pool_irq_thread_queue, itcm, 0x01ffbf14) /* literal: &OSi_IrqThreadQueue */ \
+    X(pool_thread_info, itcm, 0x01ffbf18)      /* literal: &OSi_ThreadInfo */ \
+    X(ge_flush, itcm, 0x01ff8d38)              /* NNS_G3dGeFlushBuffer (coop.cpp) */ \
+    X(saved_courses, ov000, 0x020b62a8)        /* cheats.cpp */ \
+    X(max_health_add, ov000, 0x0208a318) \
+    X(health_add, ov000, 0x0208a2c4) \
+    X(hud_item, ov024, 0x020cd458) \
+    X(hud_manager, ov024, 0x020d8698) \
+    X(adventure_vtable, ov024, 0x020d7c18)     /* padtouch.cpp */ \
+    X(profile_derived1_part, ov000, 0x02097944) \
+    X(course_kinds, ov000, 0x020b21c4) \
+    X(train_gear, ov026, 0x0214194c)
+
+typedef struct {
+#define RT_FIELD(name, module, eur) uint32_t name;
+    RT_GAME_ADDRS(RT_FIELD)
+#undef RT_FIELD
+} RGameAddrs;
+
+/* One version of the game, recompiled (gen/<id>/dispatch.c). */
+typedef struct RProgram {
+    const char *id;                  /* eur, usa */
+    const char *gamecode;            /* BKIP, BKIE */
+    const char *name;                /* Europa, Estados Unidos */
+    uint32_t header_crc;             /* the ROM header's CRC-16: how its ROM is recognised */
+    uint32_t languages;              /* bit n: DS language n (1 English ... 5 Spanish) */
+    const RModule *modules;
+    uint32_t module_count;
+    RGameAddrs addrs;
+} RProgram;
+/* the versions in this program (CMake writes the list), NULL at the end */
+extern const RProgram *const rt_programs[];
 
 /* ---- ALU helpers -------------------------------------------------------------------- */
 static inline uint32_t ror32(uint32_t v, uint32_t s) { s &= 31; return s ? (v >> s) | (v << (32 - s)) : v; }

@@ -1,21 +1,29 @@
-"""Generate C for every function of the game.
+"""Generate C for every function of the game, for each version of it there is.
 
-    python3 -m tools.recomp.main [--extract build/extract] [--config build/st-config] [--out gen]
+    python3 -m tools.recomp.main [--version eur ...] [--out gen]
 
-Writes gen/funcs.h (prototypes), gen/<module>_<n>.c (function bodies) and
-gen/dispatch.c (address -> function tables used for indirect calls).
+Each version extracted in build/extract/<version> (tools/ndsrom.py extract; eur, usa:
+tools/recomp/regions.py) becomes gen/<version>/: funcs.h (prototypes), <module>_<n>.c
+(function bodies) and dispatch.c (address -> function tables for indirect calls, and the
+version's RProgram: what the runtime needs to know of it). The functions are named
+f_<version>_<module>_<addr>, so every version goes into the same program. The map of
+the European version comes from the decompilation (build/st-config,
+tools/fetch_decomp_config.sh); the others' is made from it first (build/config/<version>).
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from .analysis import analyze
 from .cgen import FuncEmitter, Resolver
 from .hooks import HOOKS, WRAPS
 from .program import Function, Program
+from .regions import REFERENCE, VERSIONS, AddrMap, Version, config_dir, derive, identify
 
 # Functions whose original code cannot run as plain recompiled code: thread context
 # switches and the IRQ-exit thread switch rewrite the CPU state wholesale.
@@ -36,18 +44,57 @@ DSPROT_HLE = {
 CHUNK = 150  # functions per generated .c file
 
 
-def main() -> int:
-    root = Path(__file__).resolve().parents[2]
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--extract", type=Path, default=root / "build/extract")
-    ap.add_argument("--config", type=Path, default=root / "build/st-config")
-    ap.add_argument("--out", type=Path, default=root / "gen")
-    args = ap.parse_args()
+ROOT = Path(__file__).resolve().parents[2]
 
+
+def runtime_addrs() -> list[tuple[str, str, int]]:
+    """RT_GAME_ADDRS (runtime/recomp.h): (field, module, European address)"""
+    text = (ROOT / "runtime/recomp.h").read_text()
+    block = text[text.index("#define RT_GAME_ADDRS(X)"):]
+    block = block[:block.index("\n\n")]
+    return [(n, m, int(a, 16)) for n, m, a in re.findall(r"X\((\w+),\s*(\w+),\s*0x([0-9a-fA-F]+)\)", block)]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--version", action="append", choices=[v.id for v in VERSIONS],
+                    help="only this one (default: every one in build/extract)")
+    ap.add_argument("--out", type=Path, default=ROOT / "gen")
+    args = ap.parse_args()
+    todo = [v for v in VERSIONS if (ROOT / "build/extract" / v.id / "rom.json").exists()
+            and (not args.version or v.id in args.version)]
+    if not todo:
+        raise SystemExit("no version to do: extract your ROM first (tools/ndsrom.py extract ROM build/extract/eur)")
+    ref_extract = ROOT / "build/extract" / REFERENCE.id
+    for v in todo:
+        extract = ROOT / "build/extract" / v.id
+        if identify(extract) is not v:
+            raise SystemExit(f"{extract} is not {v.name}")
+        if v is REFERENCE:
+            amap = AddrMap.identity()
+        else:
+            if not (ref_extract / "rom.json").exists():
+                raise SystemExit(f"{v.name} is made from the European version: extract it too ({ref_extract})")
+            res = derive(extract, config_dir(v), ref_extract, ROOT / "build/st-config")
+            st, ck = res["stats"], res["checked"]
+            print(f"{v.name}: map from the European one: {st['found']} of {st['functions']} functions the same, "
+                  f"{ck['call'][0]} calls and {ck['load'][0]} pointers checked")
+            amap = AddrMap.load(config_dir(v) / "addrmap.json")
+        generate(v, extract, config_dir(v), args.out / v.id, amap)
+    return 0
+
+
+def generate(v: Version, extract: Path, config: Path, out: Path, amap: AddrMap) -> None:
     t0 = time.time()
-    prog = Program(args.extract, args.config)
-    res = Resolver(prog)
-    out: Path = args.out
+    prog = Program(extract, config, f"f_{v.id}_")
+    # the hooks and wrapped functions, at this version's addresses (the instruction each
+    # hook names is checked where it is placed)
+    hooks: dict[str, dict] = {}
+    for hk in HOOKS:
+        a, t = amap.xlate(hk.module, hk.addr), amap.xlate(hk.module, hk.bl_target)
+        hooks.setdefault(hk.module, {})[a] = replace(hk, addr=a, bl_target=t)
+    wraps = {(m, amap.xlate(m, a)): w for (m, a), w in WRAPS.items()}
+    res = Resolver(prog, hooks)
     out.mkdir(parents=True, exist_ok=True)
     stale = set(out.glob("*.c"))
 
@@ -65,7 +112,7 @@ def main() -> int:
 
     def emit(f: Function, entry: int) -> None:
         nonlocal n_insn
-        cname = f"f_{f.module.name}_{entry:08x}"
+        cname = f.module.cname(entry)
         entries[f.module.name].add((entry, f.thumb))
         protos.append(cname)
         if f.name in HLE and entry == f.addr:
@@ -82,7 +129,7 @@ def main() -> int:
             return
         fc = analyze(f, entry)
         n_insn += len(fc.insns)
-        if (wrap := WRAPS.get((f.module.name, entry))) is not None:
+        if (wrap := wraps.get((f.module.name, entry))) is not None:
             protos.append(cname + "_orig")
             body = FuncEmitter(fc, res, cname + "_orig", entry).emit()
             body += f"void {cname}(CPU *cpu) {{ {wrap}(cpu, {cname}_orig); }}\n"
@@ -97,10 +144,11 @@ def main() -> int:
         for mod, addr in sorted(res.alt_entries - done):
             done.add((mod, addr))
             emit(prog.modules[mod].func_at(addr), addr)
-    for (mod, addr), wrap in WRAPS.items():
+    for (mod, addr), wrap in wraps.items():
         if not any(f"{wrap}(cpu, " in body for _, body in bodies[mod]):
             raise SystemExit(f"wrap not placed: {mod}:{addr:08x} ({wrap})")
-    missing = [h for h in HOOKS if not any(f"/* hook: {h.why} */" in body for _, body in bodies[h.module])]
+    missing = [h for hs in hooks.values() for h in hs.values()
+               if not any(f"/* hook: {h.why} */" in body for _, body in bodies[h.module])]
     if missing:
         raise SystemExit(f"hooks not placed: {', '.join(f'{h.module}:{h.addr:08x}' for h in missing)}")
 
@@ -131,21 +179,29 @@ def main() -> int:
             for a, t in ents:
                 sig = [m.u32(a + 4 * k) if m.contains(a + 4 * k + 3) else 0 for k in range(4)]
                 sigs = ", ".join(f"0x{w:08x}u" for w in sig)
-                d.append(f"    {{0x{a | t:08x}u, f_{name}_{a:08x}, {{{sigs}}}}},")
+                d.append(f"    {{0x{a | t:08x}u, {m.cname(a)}, {{{sigs}}}}},")
             d.append("};")
         arr = f"funcs_{name}" if ents else "0"
         ov = m.ov_id if m.ov_id is not None else -1
         mods.append(f'    {{"{name}", {ov}, 0x{m.base:08x}u, 0x{m.end:08x}u, {arr}, {len(ents)}}},')
-    d.append("const RModule rt_modules[] = {")
+    d.append("static const RModule modules[] = {")
     d += mods
     d.append("};")
-    d.append(f"const uint32_t rt_module_count = {len(mods)};")
+    # the runtime's addresses (RT_GAME_ADDRS), at this version's
+    addrs = [f"        0x{amap.xlate(mod, a):08x}u,   /* {name} */" for name, mod, a in runtime_addrs()]
+    d.append(f"const RProgram rt_program_{v.id} = {{")
+    d.append(f'    "{v.id}", "{v.gamecode}", "{v.name}", 0x{v.header_crc:04x}u, 0x{v.languages:02x}u,')
+    d.append(f"    modules, {len(mods)},")
+    d.append("    {")
+    d += addrs
+    d.append("    },")
+    d.append("};")
     write(out / "dispatch.c", "\n".join(d) + "\n")
     for old in stale:
         old.unlink()
 
     nfunc = sum(len(v) for v in entries.values())
-    print(f"{nfunc} functions ({len(res.alt_entries)} extra entry points), {n_insn} instructions "
+    print(f"{v.name}: {nfunc} functions ({len(res.alt_entries)} extra entry points), {n_insn} instructions "
           f"-> {nfiles} files in {out} ({time.time() - t0:.1f}s)")
     if res.warnings:
         print(f"{len(res.warnings)} warnings, first ones:")

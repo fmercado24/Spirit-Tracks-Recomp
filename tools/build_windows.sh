@@ -34,7 +34,7 @@ command -v cmake >/dev/null || fail "falta cmake"
     fail "falta MinGW-w64 (cabeceras de Windows). Instálalo con: sudo apt install mingw-w64"
 ls -d /usr/lib/gcc/x86_64-w64-mingw32/*/ >/dev/null 2>&1 ||
     fail "falta el GCC de MinGW-w64 (libstdc++). Instálalo con: sudo apt install mingw-w64"
-ls "$ROOT"/gen/*.c >/dev/null 2>&1 || fail "gen/ está vacío: ejecuta antes el recompilador (README.md)"
+ls "$ROOT"/gen/*/dispatch.c >/dev/null 2>&1 || fail "gen/ está vacío: ejecuta antes el recompilador (README.md)"
 [ -f "$ROOT/third_party/melonDS/src/NDS.cpp" ] || fail "falta melonDS: tools/fetch_melonds.sh"
 if [ ! -f "$ROOT/third_party/SDL/CMakeLists.txt" ] || [ ! -d "$ROOT/third_party/imgui" ]; then
     "$ROOT/tools/fetch_deps.sh" --windows

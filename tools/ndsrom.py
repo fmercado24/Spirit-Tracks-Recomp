@@ -32,6 +32,7 @@ NITROCODE = 0xDEC00621  # marker at the end of the ARM9 module params / footer
 # ROMs this project has been checked against (sha1 of the full .nds file).
 KNOWN_ROMS = {
     "9e99cc803a14ce038eb908db585431f8254f09ee": "Spirit Tracks (Europe) BKIP rev 0",
+    "1f0921b5e99db9d92d24710f1b004e4f3c997b73": "Spirit Tracks (USA) BKIE rev 0",
 }
 
 

@@ -5,6 +5,9 @@ must be (here, a BL and its target), so a ROM with different code fails the buil
 instead of being patched in the wrong place. The C code sees the CPU state that the
 original instruction sees (R(n), flags) and calls into the runtime
 (runtime/gameplay.cpp, declared in runtime/recomp.h).
+
+The addresses here (and in WRAPS) are the European version's; for another version the
+recompiler moves them with its address map (tools/recomp/regions.py).
 """
 from __future__ import annotations
 
@@ -55,6 +58,3 @@ WRAPS = {
     ("main", 0x02028918): "rt_dma_check",
 }
 
-
-def hooks_for(module: str) -> dict[int, Hook]:
-    return {h.addr: h for h in HOOKS if h.module == module}

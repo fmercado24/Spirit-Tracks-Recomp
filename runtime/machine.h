@@ -13,15 +13,12 @@ extern "C" {
 
 namespace rt {
 
-// Addresses specific to Spirit Tracks (Europe, BKIP rev 0).
-namespace game {
-constexpr uint32_t kEntry = 0x02000800;               // _start
-constexpr uint32_t kOSSaveContextPc4 = 0x02027168;    // pc_plus4 that OS_SaveContext stores
-constexpr uint32_t kCPSaveContext = 0x0202e530;       // CP_SaveContext (divider/sqrt state)
-constexpr uint32_t kCPRestoreContext = 0x0202e570;    // CPi_RestoreContext
-constexpr uint32_t kPoolIrqThreadQueue = 0x01ffbf14;  // literal: &OSi_IrqThreadQueue
-constexpr uint32_t kPoolThreadInfo = 0x01ffbf18;      // literal: &OSi_ThreadInfo
-}  // namespace game
+// The version of the game being played, picked from its ROM (main.cpp), and where the
+// things the runtime uses are in it (RT_GAME_ADDRS, recomp.h).
+extern const RProgram *g_game;
+inline const RGameAddrs &game_addrs() { return g_game->addrs; }
+// The version in this program a ROM is (its 0x200-byte header), or nullptr.
+const RProgram *program_for_rom(const uint8_t *header);
 
 // Return address the runtime puts in LR when it calls into game code: the
 // callee's final `bx lr` / `pop {pc}` sees it and returns to C.

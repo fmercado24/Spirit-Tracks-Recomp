@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from .analysis import FuncCode
-from .hooks import hooks_for
 from .isa import (AL, ASR, DP_ARITH, FALL, FC, FN, FV, FZ, LSL, LSR, ROR, RRX, Insn, flags_read,
                   flags_written)
 from .program import Function, Module, Program
@@ -28,8 +27,9 @@ def hx(v: int) -> str:
 class Resolver:
     """Maps a branch target to the C function that implements it."""
 
-    def __init__(self, prog: Program):
+    def __init__(self, prog: Program, hooks: dict | None = None):
         self.prog = prog
+        self.hooks = hooks or {}   # module -> {addr: Hook}, in this version's addresses
         self.alt_entries: set[tuple[str, int]] = set()   # (module, addr) mid-function entries
         self.warnings: list[str] = []
 
@@ -57,7 +57,7 @@ class Resolver:
             return None
         if g.addr != addr:
             self.alt_entries.add((m.name, addr))
-        return f"f_{m.name}_{addr:08x}"
+        return m.cname(addr)
 
 
 class FuncEmitter:
@@ -172,7 +172,7 @@ class FuncEmitter:
         if self.entry != self.f.addr:
             body.append(f"    goto L_{self.entry:08x};")
             labels = labels | {self.entry}
-        hooks = hooks_for(self.m.name)
+        hooks = self.res.hooks.get(self.m.name, {})
         for k, i in enumerate(insns):
             if i.addr in labels:
                 body.append(f"L_{i.addr:08x}:;")

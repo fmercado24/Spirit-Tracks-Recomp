@@ -1,6 +1,6 @@
 """Decode every function and report what the recompiler has to handle.
 
-    python3 -m tools.recomp.stats [build/extract] [build/st-config]
+    python3 -m tools.recomp.stats [build/extract/eur] [build/st-config]
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .program import Program
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2]
-    extract = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "build/extract"
+    extract = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "build/extract/eur"
     config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / "build/st-config"
     prog = Program(extract, config)
 
