@@ -274,8 +274,8 @@ Conviene saber:
 - No se comparten las rupias, la munición ni las pociones.
 - Si no os encontráis, escribid la IP del otro PC en "IP del otro PC" (la da
   'ipconfig' en el Símbolo del sistema: Dirección IPv4). Usa el puerto UDP 47820.
-- Usad los dos una versión 0.3 del programa: la 0.3.0 y la 0.3.1 se entienden
-  entre sí, pero no con la 0.2.0 ni con las anteriores.
+- Usad los dos una versión 0.3 del programa: la 0.3.0, la 0.3.1 y la 0.3.2 se
+  entienden entre sí, pero no con la 0.2.0 ni con las anteriores.
 
 
 VELOCIDAD DEL JUEGO Y F1 > JUEGO
@@ -382,7 +382,7 @@ partida de cada PC son suyas. Los archivos sl.*.dll, nvngx_dlssg.dll y
 NvLowLatencyVk.dll son opcionales: solo sirven para DLSS Frame Generation (RTX 40
 o 50) y Reflex. Con una RTX 2060, por ejemplo, el juego va igual sin ellos.
 Para avanzar juntos por la red local, usad los dos una versión 0.3 del programa
-(la 0.3.0 y la 0.3.1 se entienden entre sí, pero no con la 0.2.0).
+(la 0.3.0, la 0.3.1 y la 0.3.2 se entienden entre sí, pero no con la 0.2.0).
 
 
 PORTÁTILES CON NVIDIA (OPTIMUS)
